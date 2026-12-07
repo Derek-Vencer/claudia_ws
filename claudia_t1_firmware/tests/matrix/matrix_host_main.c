@@ -5,6 +5,7 @@
 #include "rf_frame.h"
 #include "rf_bridge.h"
 #include "mode_manager.h"
+#include "rgb_core.h"
 #include <stdio.h>
 int main(void)
 {
@@ -29,5 +30,8 @@ int main(void)
     rc = claudia_mode_selftest();
     if (rc) { fprintf(stderr, "[MODE_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[MODE_SELFTEST] PASS (simulated transport actions only)");
+    rc = claudia_rgb_selftest();
+    if (rc) { fprintf(stderr, "[RGB_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[RGB_SELFTEST] PASS (logical channel mapping only)");
     return 0;
 }

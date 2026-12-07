@@ -1,11 +1,17 @@
 # Changelog
 
+## v0.2.1
+- Record v0.2.0 user nine-target HEX build evidence and custom board/banner/checksum.
+- Add 540-byte RGB logical channel core for two 216-channel banks and one 108-channel bank, explicit routes, brightness and dirty-bank mask.
+- Add RGB host/keyboard self-test with synthetic mapping and invalid input checks. Standalone new RGB native C11 and UBSan tests passed.
+- CHROMA Rev.C IC datasheets, real routing and register driver are pending; no GPIO/I2C/LED hardware activation. Preserve all nine targets and BSP guards. Full NCS and integrated host regression pending.
+
 ## v0.2.0
 - Record nine v0.1.9 user HEX outputs and combined ESB/USB HID compile configuration.
 - Add simulated tri-mode manager with explicit OFF/USB/BLE/RF requests, serialized start/send/stop actions and existing report encoders.
 - Add initial and old-mode release, release-to-arm, session/epoch and stale completion checks, fault/timeout handling. No driver activation.
 - Full seven native C11/UBSan self-tests passed; add keyboard mode self-test and regression build option for nine existing targets.
-- NCS builds and actual transport adapters, secure pairing, hardware switching, runtime latency and PCBA validation remain pending.
+- User verified nine NCS HEX outputs; actual transport adapters, secure pairing, hardware switching, runtime latency and PCBA validation remain pending.
 
 ## v0.1.9
 - Record eight v0.1.8 user HEX outputs and matching ESB configuration.

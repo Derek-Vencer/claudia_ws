@@ -8,6 +8,7 @@
 #include "ble_report.h"
 #include "rf_frame.h"
 #include "mode_manager.h"
+#include "rgb_core.h"
 
 int main(void)
 {
@@ -40,6 +41,9 @@ int main(void)
     rc = claudia_mode_selftest();
     if (rc) { printk("[MODE_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[MODE_SELFTEST] PASS (simulated transport actions only)\n");
+    rc = claudia_rgb_selftest();
+    if (rc) { printk("[RGB_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[RGB_SELFTEST] PASS (logical channel mapping only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");
