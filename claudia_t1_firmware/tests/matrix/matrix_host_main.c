@@ -2,6 +2,7 @@
 #include "matrix_filter.h"
 #include "hid_report.h"
 #include "ble_report.h"
+#include "rf_frame.h"
 #include <stdio.h>
 int main(void)
 {
@@ -17,5 +18,8 @@ int main(void)
     rc = claudia_ble_selftest();
     if (rc) { fprintf(stderr, "[BLE_REPORT_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[BLE_REPORT_SELFTEST] PASS (encoding only)");
+    rc = claudia_rf_selftest();
+    if (rc) { fprintf(stderr, "[RF_FRAME_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[RF_FRAME_SELFTEST] PASS (codec and sequence only)");
     return 0;
 }

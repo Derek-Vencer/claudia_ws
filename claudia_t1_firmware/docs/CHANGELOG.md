@@ -1,11 +1,18 @@
 # Changelog
 
+## v0.1.8
+- Record six v0.1.7 user HEX outputs and BLE HIDS/ZMS configuration.
+- Add standalone ESB PTX and PRX DK targets using 2 Mbps and bounded manual test windows; all-release reports only.
+- Add 32-byte frame codec, sequence tracking and portable self-test; native C11 and UBSan passed for new codec.
+- Add ACK/fail/retry/sequence-gap diagnostics; no measured PER or RF rate claims. Preserve all prior targets and hardware guards.
+- NCS build and physical RF validation pending. No product pairing, encryption, USB forwarding, or PCBA programming.
+
 ## v0.1.7
 - Record five successful v0.1.6 HEX outputs and 1000/125 us DTS settings.
 - Add independent BLE HIDS DK lab and portable 8-byte report encoder with rollover and boot/report mode format. USB NKRO remains unchanged.
 - Add encoder self-test to existing host/keyboard test suite; new encoder native C11 and UBSan passed.
 - Add manual 60s advertising, L2 security, single-bond ZMS settings and manual DK button test. Product GPIO/radio guards unchanged.
-- BLE target builds, pairing and host interoperability still pending. No product hardware activation or latency claims.
+- User verified all six target HEX outputs and BLE config; pairing and host interoperability still pending. No product hardware activation or latency claims.
 
 ## v0.1.6
 - Record v0.1.5 four user HEX builds and USB HS-enabled .config.

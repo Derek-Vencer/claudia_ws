@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="claudia_t1/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk) ;;
-    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk]" >&2; exit 2 ;;
+    all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk) ;;
+    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -53,5 +53,7 @@ case "$role" in
     usb-dk) build_one "$dk" usb_dk usb_dk -- -DCLAUDIA_USB_RATE_TEST=OFF ;;
     usb-dk-8k) build_one "$dk" usb_dk usb_dk_8k -- -DCLAUDIA_USB_RATE_TEST=ON ;;
     ble-dk) build_one "$dk" ble_dk ble_dk ;;
+    rf-ptx-dk) build_one "$dk" rf_dk rf_ptx_dk -- -DCLAUDIA_RF_ROLE=PTX ;;
+    rf-prx-dk) build_one "$dk" rf_dk rf_prx_dk -- -DCLAUDIA_RF_ROLE=PRX ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash Claudia PCBA."

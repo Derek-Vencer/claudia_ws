@@ -6,6 +6,7 @@
 #include "matrix_filter.h"
 #include "hid_report.h"
 #include "ble_report.h"
+#include "rf_frame.h"
 
 int main(void)
 {
@@ -32,6 +33,9 @@ int main(void)
     rc = claudia_ble_selftest();
     if (rc) { printk("[BLE_REPORT_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[BLE_REPORT_SELFTEST] PASS (encoding only)\n");
+    rc = claudia_rf_selftest();
+    if (rc) { printk("[RF_FRAME_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[RF_FRAME_SELFTEST] PASS (codec and sequence only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");
