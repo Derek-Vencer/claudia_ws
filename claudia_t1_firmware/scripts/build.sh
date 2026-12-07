@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="claudia_t1/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|keyboard|dongle|custom-keyboard) ;;
-    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard]" >&2; exit 2 ;;
+    all|keyboard|dongle|custom-keyboard|usb-dk) ;;
+    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard|usb-dk]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -49,5 +49,6 @@ case "$role" in
     keyboard) build_one "$dk" keyboard keyboard ;;
     dongle) build_one "$dk" dongle dongle ;;
     custom-keyboard) build_one "$custom" keyboard keyboard_custom ;;
+    usb-dk) build_one "$dk" usb_dk usb_dk ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash Claudia PCBA."

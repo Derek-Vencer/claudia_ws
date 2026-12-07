@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.1.4 (logical debounce and key mapping; not product firmware).
+Version: v0.1.5 (NKRO report engine and isolated USB DK lab; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.1.3 DK keyboard/dongle and custom keyboard HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.1.4 DK keyboard/dongle and custom keyboard HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -25,7 +25,8 @@ The first command builds both DK applications; the second build command exercise
 - [GPIO review](docs/GPIO_REVIEW.md), [board status](boards/README.md), [bring-up gates](docs/BRINGUP.md), [changelog](docs/CHANGELOG.md).
 - [Matrix core v0.1.3](docs/MATRIX_V013.md): host-tested logical scan and raw edge detection with simulated I/O only. Run `bash scripts/test_matrix.sh`.
 - [Debounce and key mapping v0.1.4](docs/MATRIX_V014.md): configurable logical filtering and keyboard usage bitmap with synthetic mapping only.
-- Physical matrix scan, actual US key mapping, USB HID, BLE HID, RF ESB, RGB, LCD, DFU and custom dongle remain to be implemented.
+- [USB HID v0.1.5](docs/USB_HID_V015.md): NKRO report encoder and isolated USB DK lab. `bash scripts/build.sh usb-dk` builds the lab app; enumeration requires authorized VID/PID. No product USB activation.
+- Physical matrix scan, actual US key mapping, product USB HID, BLE HID, RF ESB, RGB, LCD, DFU and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.
 

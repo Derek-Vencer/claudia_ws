@@ -1,10 +1,17 @@
 # Changelog
 
+## v0.1.5
+- Record v0.1.4 user-side three HEX builds; ELF self-test strings are not runtime results.
+- Add 29-byte NKRO report protocol descriptor, encoder and one-byte LED output layout.
+- Add report-encoding tests to the existing keyboard and host suite; native C11 and UBSan passed for new report code against key-state ABI.
+- Add isolated USB device-next DK lab target, default enumeration blocked until authorized VID/PID is supplied. 1000 us endpoint interval, no 8 kHz claim.
+- Retain original three build targets, custom board guards and local Data_Sheet exclusion. NCS builds, enumeration and hardware validation pending.
+
 ## v0.1.4
 - Record successful v0.1.3 user host tests and three NCS builds.
 - Add configurable per-key timestamp debounce, logical keyboard usage bitmap mapping and simulated tests.
 - Keep physical GPIO and product mapping disabled; no HID transport or PCBA programming.
-- Native C11 filter tests and UBSan passed; NCS compilation and hardware validation pending.
+- Native C11 filter tests and UBSan passed; user provided three NCS HEX builds and ELF strings; runtime validation pending.
 
 ## v0.1.3
 - Record v0.1.2 user-side build evidence.

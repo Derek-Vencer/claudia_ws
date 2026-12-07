@@ -4,6 +4,7 @@
 #include "bringup.h"
 #include "matrix_selftest.h"
 #include "matrix_filter.h"
+#include "hid_report.h"
 
 int main(void)
 {
@@ -21,6 +22,12 @@ int main(void)
         return 1;
     }
     printk("[FILTER_SELFTEST] PASS (synthetic input only)\n");
+    rc = claudia_hid_selftest();
+    if (rc != 0) {
+        printk("[HID_SELFTEST] FAIL line=%d; stop application\n", rc);
+        return 1;
+    }
+    printk("[HID_SELFTEST] PASS (report encoding only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");
