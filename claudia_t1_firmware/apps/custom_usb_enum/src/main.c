@@ -25,8 +25,16 @@ BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio2)));
 BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio3)));
 BUILD_ASSERT(!IS_ENABLED(CONFIG_GPIO));
 BUILD_ASSERT(IS_ENABLED(CONFIG_RTT_CONSOLE));
+#if CLAUDIA_USB_ENUM_HS
+BUILD_ASSERT(IS_ENABLED(CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED));
+BUILD_ASSERT(IS_ENABLED(CONFIG_USBD_MAX_SPEED_HIGH));
+BUILD_ASSERT(USBD_SUPPORTS_HIGH_SPEED);
+#else
 BUILD_ASSERT(!IS_ENABLED(CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED));
 BUILD_ASSERT(IS_ENABLED(CONFIG_USBD_MAX_SPEED_FULL));
+#endif
+BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_dev_0), in_polling_period_us) == 1000u);
+BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_dev_0), in_report_size) == CLAUDIA_NKRO_SIZE);
 
 static volatile unsigned int lab_enable = CLAUDIA_USB_TEST_ENABLE;
 USBD_DEVICE_DEFINE(enum_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
@@ -36,6 +44,9 @@ USBD_DESC_MANUFACTURER_DEFINE(enum_mfr, "Claudia Lab");
 USBD_DESC_PRODUCT_DEFINE(enum_product, "Claudia T1 USB Enum Lab");
 /* Wired bus-powered internal function only. Power is 2 mA units. */
 USBD_CONFIGURATION_DEFINE(enum_fs, 0, CLAUDIA_USB_POWER_MA / 2, NULL);
+#if CLAUDIA_USB_ENUM_HS
+USBD_CONFIGURATION_DEFINE(enum_hs, 0, CLAUDIA_USB_POWER_MA / 2, NULL);
+#endif
 static const struct device *const udc_dev = DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0));
 static const struct device *const hid_dev = DEVICE_DT_GET_ONE(zephyr_hid_device);
 UDC_STATIC_BUF_DEFINE(release_report, CLAUDIA_NKRO_SIZE);
@@ -168,8 +179,23 @@ static int usb_start(void)
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_lang));
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_mfr));
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_product));
+    /* USBD_DEVICE_DEFINE defaults to EF/02/01 (IAD composite convention).
+     * This lab exposes one standalone HID interface, with no IAD.
+     * Class is defined by the interface descriptor, not the device. */
+    CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0252));
+#if CLAUDIA_USB_ENUM_HS
+    if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
+        printk("[USB] HS requested but controller lacks HS capability\n");
+        return -ENOTSUP;
+    }
+    CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_HS, 0, 0, 0));
+    CHECK_STEP(usbd_add_configuration(&enum_usbd, USBD_SPEED_HS, &enum_hs));
+    CHECK_STEP(usbd_register_class(&enum_usbd, "hid_0", USBD_SPEED_HS, 1));
+#endif
     CHECK_STEP(usbd_add_configuration(&enum_usbd, USBD_SPEED_FS, &enum_fs));
     CHECK_STEP(usbd_register_class(&enum_usbd, "hid_0", USBD_SPEED_FS, 1));
+    printk("[USB] descriptor class=00/00/00 bcdDevice=0252 poll_us=1000\n");
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));
@@ -181,8 +207,9 @@ static int usb_start(void)
 int main(void)
 {
     printk("\nClaudia T1 custom USB enumeration lab v" CLAUDIA_FW_VERSION "\n");
-    printk("[BOOT] board=%s soc=%s; RTT; FS-only; no key input\n",
-           CONFIG_BOARD_TARGET, CONFIG_SOC);
+    printk("[BOOT] board=%s soc=%s; RTT; %s; no key input\n",
+           CONFIG_BOARD_TARGET, CONFIG_SOC,
+           CLAUDIA_USB_ENUM_HS ? "HS-enabled, FS fallback" : "FS-only");
     int rc = claudia_hid_selftest();
     if (rc) { printk("[HID_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[HID_SELFTEST] PASS (report encoding only)\n");

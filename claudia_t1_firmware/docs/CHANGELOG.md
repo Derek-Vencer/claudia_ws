@@ -1,9 +1,14 @@
 # Changelog
 
+## v0.2.5.2
+- Record user physical v0.2.5.1 FS enumeration evidence including explicit IDs and enabled HEX checksum.
+- Fix standalone HID device class triple to 00/00/00 for FS and HS; lab bcdDevice=0x0252. Keep HID report unchanged.
+- Add separate custom-usb-hs target with HS negotiation, FS fallback, 1000 us interval and RTT. Preserve FS target and previous hardware guards. New NCS builds and physical HS tests pending.
+
 ## v0.2.5.1
 - Record nine user v0.2.5 HEX outputs and reported non-enumeration. Existing custom image intentionally disables USB, independent of DFU policy.
 - Add isolated custom-usb-enum lab target with USB regulator/UDC app overlay, FS-only release reports and RTT VBUS/reset/configuration diagnostics. Keep original nine-target regression and BSP guards intact.
-- Default compile-only; explicit test enable requires authorized IDs and reviewed bus-power descriptor. NCS compile and physical hardware/boot/USB validation pending. No programming or SDK changes.
+- Default compile-only; explicit test enable requires authorized IDs and reviewed bus-power descriptor. User verified enabled NCS HEX and physical Full-Speed enumeration; RTT, HS, sustained reports and other hardware validation pending. No programming or SDK changes.
 
 ## v0.2.5
 - Record nine v0.2.4 user HEX builds and power version/checksum evidence.
