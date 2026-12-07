@@ -1,0 +1,13 @@
+/build/
+/build-*/
+/.west/
+/.vscode/
+/.venv/
+__pycache__/
+*.log
+*.hex
+*.bin
+*.elf
+*.map
+*.pem
+*.key
