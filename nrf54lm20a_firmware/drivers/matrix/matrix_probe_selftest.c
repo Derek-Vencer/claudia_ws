@@ -7,7 +7,7 @@ struct fake {
     struct nrf54lm20a_matrix_frame keys;
     uint32_t low, short_r, short_s;
     unsigned int writes, reads, waits, fail_write, fail_read;
-    bool invalid, stuck_high;
+    bool invalid, stuck_high, full_r;
 };
 static int set_low(void *ctx, uint32_t mask)
 {
@@ -25,11 +25,11 @@ static int sample(void *ctx, uint32_t *r, uint32_t *s)
     struct fake *f = ctx;
     ++f->reads;
     if (f->reads == f->fail_read) return -EIO;
-    *r = NRF54LM20A_PROBE_R_MASK & ~f->short_r; /* R0/R1 read zero. */
+    *r = nrf54lm20a_probe_r_mask(f->full_r) & ~f->short_r;
     *s = NRF54LM20A_PROBE_S_MASK & ~(f->stuck_high ? 0u : f->low) & ~f->short_s;
     for (unsigned int si = 0; si < NRF54LM20A_MATRIX_S; ++si)
         if (f->low == (UINT32_C(1) << nrf54lm20a_probe_s_pins[si]))
-            for (unsigned int ri = 2; ri < NRF54LM20A_MATRIX_R; ++ri)
+            for (unsigned int ri = f->full_r ? 0u : 2u; ri < NRF54LM20A_MATRIX_R; ++ri)
                 if (f->keys.s[si] & (UINT32_C(1) << ri)) *r &= ~(UINT32_C(1) << nrf54lm20a_probe_r_pins[ri]);
     return 0;
 }
@@ -86,6 +86,38 @@ int nrf54lm20a_probe_selftest(void)
     memset(&f, 0, sizeof(f)); f.stuck_high = true;
     CHECK(nrf54lm20a_probe_scan(&p, &out) == -EIO && !f.low && !f.invalid);
     CHECK(!memcmp(&out, &saved, sizeof(out)));
+    /* Full and partial modes are independent of the host build flags. */
+    CHECK((NRF54LM20A_PROBE_R_MASK | 6u) == NRF54LM20A_PROBE_FULL_R_MASK);
+    CHECK(nrf54lm20a_probe_idle_ok(NRF54LM20A_PROBE_R_MASK, NRF54LM20A_PROBE_S_MASK, false));
+    CHECK(!nrf54lm20a_probe_idle_ok(NRF54LM20A_PROBE_R_MASK, NRF54LM20A_PROBE_S_MASK, true));
+    p.full_r = true;
+    for (unsigned int s = 0; s < NRF54LM20A_MATRIX_S; ++s)
+        for (unsigned int r = 0; r < NRF54LM20A_MATRIX_R; ++r) {
+            memset(&f, 0, sizeof(f)); f.full_r = true;
+            f.keys.s[s] = UINT32_C(1) << r;
+            CHECK(nrf54lm20a_probe_scan(&p, &out) == 0);
+            CHECK(!memcmp(&out, &f.keys, sizeof(out)) && !f.low && !f.invalid);
+        }
+    memset(&f, 0, sizeof(f)); f.full_r = true;
+    for (unsigned int s = 0; s < NRF54LM20A_MATRIX_S; ++s)
+        f.keys.s[s] = NRF54LM20A_PROBE_FULL_LOGICAL_R_MASK;
+    CHECK(nrf54lm20a_probe_scan(&p, &out) == 0);
+    CHECK(!memcmp(&out, &f.keys, sizeof(out)));
+    saved = out;
+    for (unsigned int i = 1; i <= 17; ++i) {
+        memset(&f, 0, sizeof(f)); f.full_r = true; f.fail_write = i;
+        CHECK(nrf54lm20a_probe_scan(&p, &out) == -EIO);
+        CHECK(!memcmp(&out, &saved, sizeof(out)) && !f.low && !f.invalid);
+        memset(&f, 0, sizeof(f)); f.full_r = true; f.fail_read = i;
+        CHECK(nrf54lm20a_probe_scan(&p, &out) == -EIO);
+        CHECK(!memcmp(&out, &saved, sizeof(out)) && !f.low && !f.invalid);
+    }
+    for (unsigned int r = 0; r < 2; ++r) {
+        memset(&f, 0, sizeof(f)); f.full_r = true;
+        f.short_r = UINT32_C(1) << nrf54lm20a_probe_r_pins[r];
+        CHECK(nrf54lm20a_probe_scan(&p, &out) == -EIO && !f.low);
+        CHECK(!memcmp(&out, &saved, sizeof(out)));
+    }
     CHECK(nrf54lm20a_probe_scan(NULL, &out) == -EINVAL);
     CHECK(nrf54lm20a_probe_scan(&p, NULL) == -EINVAL);
     return 0;

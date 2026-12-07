@@ -1,9 +1,15 @@
 # Changelog
 
+## v0.2.5.7
+- Record user all-key scan attempt after log flood hotfix: 96 distinct coordinates with matched press/release, no R0/R1 events as expected for partial scan; debug drop=47 constant, reject=0. Other unobserved special positions remain unqualified.
+- Add explicit full R mode (NRF54LM20A_MATRIX_FULL_R=1), runtime NFCT PADCONFIG via pinned Nordic HAL, readback before R0/R1 GPIO use; partial mode remains default. No UICR/RRAM writes, no NFC driver activation.
+- Add cumulative per-S press/release coverage masks independent of edge log budget, retain scan polarity/settling, USB logging protocol, kernel INFO fix and release-only keyboard. USB lab bcdDevice=0257.
+- Fourteen native host tests passed with C11 and UBSan, including partial 120 and full 136 mock coordinates, I/O failure tests; updated portable probe/test blobs matched. NCS full-mode build and physical NFC pad/GPIO verification pending.
+
 ## v0.2.5.6.1
 - Record user physical v0.2.5.6 native Zephyr log reception and flood: all 349 captured lines are os DBG (260 scheduler locks, 31 unlocks, 57 mutex unlocks, 1 mutex lock).
 - Set CONFIG_KERNEL_LOG_LEVEL_INF=y in the USB debug overlay to suppress kernel DBG at its source for both USB and RTT; keep INFO/WRN/ERR and other modules' prior levels. Add compile assertions preventing kernel DBG/global override in this lab.
-- Preserve HID framing, descriptors (bcdDevice 0256), matrix scan and Python console v0.6. Actual NCS rebuild and physical mixed-module reception pending. No measured queue overflow count was supplied.
+- Preserve HID framing, descriptors (bcdDevice 0256), matrix scan and Python console v0.6. Subsequent user physical capture showed matrix and debug records instead of the previous OS flood; complete boot/core-drop verification pending. No measured queue overflow count was supplied.
 
 ## v0.2.5.6
 - Record physical v0.2.5.5 raw matrix scan: five observed coordinates, 56 edges/28 pairs, all-released snapshot and no reported scan/queue errors. Roughly 90 Hz observed; not a latency result.
