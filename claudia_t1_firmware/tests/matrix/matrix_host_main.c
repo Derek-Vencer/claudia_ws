@@ -6,6 +6,7 @@
 #include "rf_bridge.h"
 #include "mode_manager.h"
 #include "rgb_core.h"
+#include "chroma.h"
 #include <stdio.h>
 int main(void)
 {
@@ -33,5 +34,8 @@ int main(void)
     rc = claudia_rgb_selftest();
     if (rc) { fprintf(stderr, "[RGB_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[RGB_SELFTEST] PASS (logical channel mapping only)");
+    rc = claudia_chroma_selftest();
+    if (rc) { fprintf(stderr, "[CHROMA_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[CHROMA_SELFTEST] PASS (mock register bus only)");
     return 0;
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1.1
+- Record nine user v0.2.1 HEX builds; review both supplied CHROMA Rev.C specifications privately.
+- Correct U16 I2C address to 0x6F and add 216/108 sparse PWM register serialization and independent configuration.
+- Add callback-driven initialization, 8-bit PWM, GCC lab cap, config/current readback, latch and changed-frame tracking. Fault blocks further writes except best-effort shutdown.
+- New native C11/UBSan mock bus tests passed; add keyboard/host self-test. No real I2C/SDB/power activation. NCS compile, full host suite, electrical verification and real LED mapping pending.
+
 ## v0.2.1
 - Record v0.2.0 user nine-target HEX build evidence and custom board/banner/checksum.
 - Add 540-byte RGB logical channel core for two 216-channel banks and one 108-channel bank, explicit routes, brightness and dirty-bank mask.

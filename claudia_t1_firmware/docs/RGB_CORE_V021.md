@@ -32,3 +32,7 @@ Keyboard DK and custom keyboard run the new logical RGB self-test at startup. Th
 ## Next hardware-driver gate
 
 Obtain both vendor documents privately: CHROMA-108 SPA U1659A Rev.C.pdf and CHROMA-216 SPA U1658A Rev.C.pdf. Review reset and I/O voltage, exact device address encoding and controller support, communication timing, register pages, enable/current/PWM programming, and complete LED route table including unpopulated channels and color ordering. Then implement an explicit verified driver backend, staged current-limited bring-up and asynchronous update scheduling. Do not advance to hardware register programming or product PCBA flashing on this compile-only core. Keep Data_Sheet local.
+
+## Follow-up v0.2.1.1
+
+Both Rev.C documents have now been received and reviewed. The U16 candidate 0x7F in the earlier analysis was incorrect: 7-bit address 0x6F follows from the schematic AD strap and Table 1. See [CHROMA register driver](CHROMA_V0211.md) for the implementation and remaining hardware gates.

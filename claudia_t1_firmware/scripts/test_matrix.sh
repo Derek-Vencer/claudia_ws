@@ -18,6 +18,8 @@ trap 'rm -rf -- "$tmp"' EXIT
     "$root/subsystems/mode_manager/mode_selftest.c" \
     "$root/drivers/rgb/rgb_core.c" \
     "$root/drivers/rgb/rgb_selftest.c" \
+    "$root/drivers/rgb/chroma.c" \
+    "$root/drivers/rgb/chroma_selftest.c" \
     "$root/tests/matrix/matrix_host_main.c" \
     -o "$tmp/matrix_test"
 "$tmp/matrix_test"

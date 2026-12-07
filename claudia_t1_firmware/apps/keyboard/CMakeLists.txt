@@ -12,4 +12,5 @@ target_sources(app PRIVATE src/main.c ../../common/bringup.c
     ../../subsystems/ble_hid/ble_report.c
     ../../subsystems/rf_esb/rf_frame.c
     ../../subsystems/mode_manager/mode_manager.c ../../subsystems/mode_manager/mode_selftest.c
-    ../../drivers/rgb/rgb_core.c ../../drivers/rgb/rgb_selftest.c)
+    ../../drivers/rgb/rgb_core.c ../../drivers/rgb/rgb_selftest.c
+    ../../drivers/rgb/chroma.c ../../drivers/rgb/chroma_selftest.c)

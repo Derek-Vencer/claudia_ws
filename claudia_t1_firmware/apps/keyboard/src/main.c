@@ -9,6 +9,7 @@
 #include "rf_frame.h"
 #include "mode_manager.h"
 #include "rgb_core.h"
+#include "chroma.h"
 
 int main(void)
 {
@@ -44,6 +45,9 @@ int main(void)
     rc = claudia_rgb_selftest();
     if (rc) { printk("[RGB_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[RGB_SELFTEST] PASS (logical channel mapping only)\n");
+    rc = claudia_chroma_selftest();
+    if (rc) { printk("[CHROMA_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[CHROMA_SELFTEST] PASS (mock register bus only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");
