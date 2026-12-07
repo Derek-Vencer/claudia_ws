@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="claudia_t1/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|keyboard|dongle|custom-keyboard|usb-dk) ;;
-    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard|usb-dk]" >&2; exit 2 ;;
+    all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k) ;;
+    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -36,8 +36,9 @@ out="$(cd -- "$out" && pwd -P)"
 
 build_one() {
     local target="$1" name="$2" dest="$3"
+    shift 3
     echo "=== $name | $target ==="
-    west build -p always --no-sysbuild -b "$target" -d "$out/$dest" "$app/apps/$name"
+    west build -p always --no-sysbuild -b "$target" -d "$out/$dest" "$app/apps/$name" "$@"
     test -s "$out/$dest/zephyr/zephyr.hex"
     ls -lh "$out/$dest/zephyr/zephyr.hex"
 }
@@ -49,6 +50,7 @@ case "$role" in
     keyboard) build_one "$dk" keyboard keyboard ;;
     dongle) build_one "$dk" dongle dongle ;;
     custom-keyboard) build_one "$custom" keyboard keyboard_custom ;;
-    usb-dk) build_one "$dk" usb_dk usb_dk ;;
+    usb-dk) build_one "$dk" usb_dk usb_dk -- -DCLAUDIA_USB_RATE_TEST=OFF ;;
+    usb-dk-8k) build_one "$dk" usb_dk usb_dk_8k -- -DCLAUDIA_USB_RATE_TEST=ON ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash Claudia PCBA."

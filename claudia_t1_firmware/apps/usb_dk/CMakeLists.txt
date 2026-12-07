@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.20.0)
+# Separate 8 kHz transport benchmark; normal USB DK app remains unchanged.
+if(CLAUDIA_USB_RATE_TEST)
+  list(APPEND EXTRA_DTC_OVERLAY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/rate_8k.overlay")
+  list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/rate_8k.conf")
+endif()
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(claudia_usb_dk)
 if(NOT BOARD STREQUAL "nrf54lm20dk")
@@ -22,5 +27,10 @@ endforeach()
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../VERSION.txt" CLAUDIA_FW_VERSION LIMIT_COUNT 1)
 target_compile_definitions(app PRIVATE CLAUDIA_FW_VERSION=\"${CLAUDIA_FW_VERSION}\")
 target_include_directories(app PRIVATE ../../drivers/matrix ../../subsystems/usb_hid)
-target_sources(app PRIVATE src/main.c ../../subsystems/usb_hid/hid_report.c
+if(CLAUDIA_USB_RATE_TEST)
+  target_sources(app PRIVATE src/rate_main.c)
+else()
+  target_sources(app PRIVATE src/main.c)
+endif()
+target_sources(app PRIVATE ../../subsystems/usb_hid/hid_report.c
     ../../subsystems/usb_hid/hid_selftest.c)

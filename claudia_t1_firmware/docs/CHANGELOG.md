@@ -1,11 +1,17 @@
 # Changelog
 
+## v0.1.6
+- Record v0.1.5 four user HEX builds and USB HS-enabled .config.
+- Add separate 125 us HS USB DK throughput lab with FS 1 ms fallback; preserve 1000 us manual USB lab.
+- Add two-buffer asynchronous refill and interval/callback/submit/error diagnostics using all-release reports only.
+- No automatic key presses or product GPIO/USB activation. Default VID/PID still blocks enumeration. Callback rate is not proof of bus throughput; runtime and target build remain pending.
+
 ## v0.1.5
 - Record v0.1.4 user-side three HEX builds; ELF self-test strings are not runtime results.
 - Add 29-byte NKRO report protocol descriptor, encoder and one-byte LED output layout.
 - Add report-encoding tests to the existing keyboard and host suite; native C11 and UBSan passed for new report code against key-state ABI.
 - Add isolated USB device-next DK lab target, default enumeration blocked until authorized VID/PID is supplied. 1000 us endpoint interval, no 8 kHz claim.
-- Retain original three build targets, custom board guards and local Data_Sheet exclusion. NCS builds, enumeration and hardware validation pending.
+- Retain original three build targets, custom board guards and local Data_Sheet exclusion. User supplied all four NCS HEX builds and HS configuration; enumeration and hardware validation pending.
 
 ## v0.1.4
 - Record successful v0.1.3 user host tests and three NCS builds.
