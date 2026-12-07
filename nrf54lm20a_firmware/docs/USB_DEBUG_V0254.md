@@ -39,3 +39,7 @@ py .\tools\python_hid_console_v0.5.py
 Open the new debug interface, verify ALIVE/DEBUG every 2 s, optionally change host Caps Lock state and check LED diagnostic if Windows sends it. Check repeated connect/disconnect, USB suspend/resume and reset. USB failures require RTT fallback. Host decoder/device filter self-test and Python syntax check were executed locally; no Windows GUI/HID device test or NCS compile of this revision has been performed by assistant. No matrix GPIO changes.
 
 SDK reviewed at ncs-v3.4.3: include/zephyr/usb/class/usbd_hid.h, subsys/usb/device_next/class/usbd_hid.c, usbd_hid_macros.h, dts/bindings/usb/zephyr,hid-device.yaml, and cmake/modules/dts.cmake. Exact firmware runtime and two-endpoint allocation remain to be tested.
+
+## User physical verification
+
+See MATRIX_GPIO_V0255.md for the v0.2.5.4 Windows descriptor capture and live console reception evidence. Physical HS dual-interface enumeration and reception of periodic status messages passed; no errors or drops were reported in the supplied sample.

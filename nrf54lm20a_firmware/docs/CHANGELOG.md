@@ -1,9 +1,14 @@
 # Changelog
 
+## v0.2.5.5
+- Record physical v0.2.5.4 dual-interface HS enumeration and successful Python console reception (three status groups, no reported debug drops/rejects).
+- Add portable matrix probe and isolated custom-matrix-debug target, with separate explicit matrix test gate; S open-drain/R pull-up, R0/R1 excluded, readback checks, fault cleanup, raw coordinate logs and periodic full snapshot. Keep keyboard release-only and original GPIO guards.
+- All fourteen integrated C11 and UBSan host tests passed; NCS target build and actual matrix scan pending. No UICR change or actual key mapping.
+
 ## v0.2.5.4
 - Record v0.2.5.3 enabled FS/HS build checksums and physical HS enumeration; corrected 00/00/00 class and neutral strings confirmed.
 - Prioritize USB debug before matrix GPIO. Add isolated HS/FS dual-interface USB debug target: existing NKRO plus read-only FF00:0001 64-byte text HID, bounded nonwaiting log queue, RTT fallback and periodic status.
-- Add Python HID Console v0.5 (decoder/filter self-test and syntax check passed); Windows GUI/HID, NCS compile and physical dual-interface validation pending. No product GPIO or report-format changes to keyboard. 
+- Add Python HID Console v0.5 (decoder/filter self-test and syntax check passed); User verified physical HS dual-interface enumeration and live Windows console reception; full regression/checksum and extended runtime testing pending. No product GPIO or report-format changes to keyboard. 
 
 ## v0.2.5.3
 - Migrate tracked source paths, custom BSP, internal symbols, build variables, human-readable messages, USB/BLE strings and documentation to neutral nRF54LM20A naming. No rewrite of historic Git commits or remote repository settings.

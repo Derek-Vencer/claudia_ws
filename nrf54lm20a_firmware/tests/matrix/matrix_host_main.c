@@ -11,6 +11,7 @@
 #include "controls.h"
 #include "power_policy.h"
 #include "dfu_policy.h"
+#include "matrix_probe.h"
 #include <stdio.h>
 int main(void)
 {
@@ -53,5 +54,8 @@ int main(void)
     rc = nrf54lm20a_dfu_selftest();
     if (rc) { fprintf(stderr, "[DFU_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[DFU_SELFTEST] PASS (simulated policy only)");
+    rc = nrf54lm20a_probe_selftest();
+    if (rc) { fprintf(stderr, "[MATRIX_PROBE_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[MATRIX_PROBE_SELFTEST] PASS (mock GPIO ports only)");
     return 0;
 }

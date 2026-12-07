@@ -7,6 +7,8 @@ trap 'rm -rf -- "$tmp"' EXIT
     -I"$root/drivers/matrix" -I"$root/subsystems/usb_hid" -I"$root/subsystems/ble_hid" -I"$root/subsystems/rf_esb" -I"$root/subsystems/mode_manager" -I"$root/drivers/rgb" -I"$root/drivers/lcd" -I"$root/drivers/controls" -I"$root/subsystems/power" -I"$root/subsystems/dfu" \
     "$root/drivers/matrix/matrix_scan.c" \
     "$root/drivers/matrix/matrix_selftest.c" \
+    "$root/drivers/matrix/matrix_probe.c" \
+    "$root/drivers/matrix/matrix_probe_selftest.c" \
     "$root/drivers/matrix/matrix_filter.c" \
     "$root/drivers/matrix/matrix_filter_selftest.c" \
     "$root/subsystems/usb_hid/hid_report.c" \
