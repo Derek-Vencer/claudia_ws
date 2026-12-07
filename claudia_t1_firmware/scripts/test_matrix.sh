@@ -13,6 +13,7 @@ trap 'rm -rf -- "$tmp"' EXIT
     "$root/subsystems/usb_hid/hid_selftest.c" \
     "$root/subsystems/ble_hid/ble_report.c" \
     "$root/subsystems/rf_esb/rf_frame.c" \
+    "$root/subsystems/rf_esb/rf_bridge.c" \
     "$root/tests/matrix/matrix_host_main.c" \
     -o "$tmp/matrix_test"
 "$tmp/matrix_test"

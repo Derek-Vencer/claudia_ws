@@ -1,11 +1,17 @@
 # Changelog
 
+## v0.1.9
+- Record eight v0.1.8 user HEX outputs and matching ESB configuration.
+- Add independent dongle-bridge-dk app with combined ESB PRX and USB HID device-next, all-release-only report gating.
+- Add portable latest-only bridge queue, offline/epoch/timeout accounting and sequence filtering; new state tests passed native C11 and UBSan against equivalent RF codec.
+- Preserve old targets and product guards. USB enumeration requires authorized IDs; default receive-only mode. Combined SDK compile/runtime, authenticated product pairing, physical keyboard and dongle remain pending.
+
 ## v0.1.8
 - Record six v0.1.7 user HEX outputs and BLE HIDS/ZMS configuration.
 - Add standalone ESB PTX and PRX DK targets using 2 Mbps and bounded manual test windows; all-release reports only.
 - Add 32-byte frame codec, sequence tracking and portable self-test; native C11 and UBSan passed for new codec.
 - Add ACK/fail/retry/sequence-gap diagnostics; no measured PER or RF rate claims. Preserve all prior targets and hardware guards.
-- NCS build and physical RF validation pending. No product pairing, encryption, USB forwarding, or PCBA programming.
+- User verified eight NCS HEX outputs; physical RF validation pending. No product pairing, encryption, USB forwarding, or PCBA programming.
 
 ## v0.1.7
 - Record five successful v0.1.6 HEX outputs and 1000/125 us DTS settings.

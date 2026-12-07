@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.1.8 (standalone ESB PTX/PRX DK labs; not product firmware).
+Version: v0.1.9 (RF-to-USB all-release dongle bridge DK lab; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.1.7 DK keyboard/dongle, custom keyboard, both USB DK and BLE DK HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.1.8 all eight DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -29,6 +29,7 @@ The first command builds both DK applications; the second build command exercise
 - [USB rate lab v0.1.6](docs/USB_RATE_V016.md): `bash scripts/build.sh usb-dk-8k` builds a separate 125 us HS candidate; original `usb-dk` remains 1000 us. No enumeration without authorized IDs; callback rate is not bus-level validation.
 - [BLE HID v0.1.7](docs/BLE_HID_V017.md): `bash scripts/build.sh ble-dk` builds an independent manual advertising and 8-byte HIDS keyboard lab. Product BLE radio stays disabled.
 - [RF ESB v0.1.8](docs/RF_ESB_V018.md): `bash scripts/build.sh rf-ptx-dk` and `bash scripts/build.sh rf-prx-dk` build separate bounded 2 Mbps lab tests. No authenticated pairing or input forwarding.
+- [Dongle bridge v0.1.9](docs/DONGLE_BRIDGE_V019.md): `bash scripts/build.sh dongle-bridge-dk` adds combined ESB/USB all-release-only transport diagnostics. Real RF keys remain blocked until authenticated pairing and security review.
 - Physical matrix scan, actual US key mapping, product USB/BLE/RF integration, RGB, LCD, DFU and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.

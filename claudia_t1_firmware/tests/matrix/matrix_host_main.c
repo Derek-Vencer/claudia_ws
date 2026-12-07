@@ -3,6 +3,7 @@
 #include "hid_report.h"
 #include "ble_report.h"
 #include "rf_frame.h"
+#include "rf_bridge.h"
 #include <stdio.h>
 int main(void)
 {
@@ -21,5 +22,8 @@ int main(void)
     rc = claudia_rf_selftest();
     if (rc) { fprintf(stderr, "[RF_FRAME_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[RF_FRAME_SELFTEST] PASS (codec and sequence only)");
+    rc = claudia_bridge_selftest();
+    if (rc) { fprintf(stderr, "[BRIDGE_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[BRIDGE_SELFTEST] PASS (release-only queue)");
     return 0;
 }
