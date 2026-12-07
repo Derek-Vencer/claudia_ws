@@ -1,10 +1,16 @@
 # Changelog
 
+## v0.2.3
+- Record nine v0.2.2 user HEX builds and LCD version/checksum evidence.
+- Add portable independent full/half-step encoder decoder and bounded consumer usage pulse queue with release ordering and stale-epoch/fault protection.
+- New standalone native C11 and UBSan tests passed; integrate controls self-test into keyboard/host suite. Full eleven-test integration and nine NCS builds pending.
+- No product pin activation, consumer report descriptor changes, or real media transmission. Existing keyboard reports and nine targets unchanged.
+
 ## v0.2.2
 - Record nine v0.2.1.1 user HEX builds and version/checksum evidence.
 - Review LCD module and panel documents privately; separate display processor protocol remains unverified.
 - Add portable LCD status synchronization, dirty fields, coalescing, rate limiting, epoch/token protection and timeout/fault handling.
-- Standalone new C11/UBSan tests passed; integrate LCD self-test into host/keyboard suite. Full integration/NCS compile pending.
+- Standalone new C11/UBSan tests passed; integrate LCD self-test into host/keyboard suite. User verified nine NCS HEX outputs; full host integration and runtime verification pending.
 - No panel register commands or SPI/USB/power activation. Preserve nine targets and hardware guards.
 
 ## v0.2.1.1

@@ -8,6 +8,7 @@
 #include "rgb_core.h"
 #include "chroma.h"
 #include "lcd_sync.h"
+#include "controls.h"
 #include <stdio.h>
 int main(void)
 {
@@ -41,5 +42,8 @@ int main(void)
     rc = claudia_lcd_selftest();
     if (rc) { fprintf(stderr, "[LCD_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[LCD_SELFTEST] PASS (semantic status sync only)");
+    rc = claudia_controls_selftest();
+    if (rc) { fprintf(stderr, "[CONTROLS_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[CONTROLS_SELFTEST] PASS (synthetic encoder and media actions only)");
     return 0;
 }

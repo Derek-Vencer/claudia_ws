@@ -11,6 +11,7 @@
 #include "rgb_core.h"
 #include "chroma.h"
 #include "lcd_sync.h"
+#include "controls.h"
 
 int main(void)
 {
@@ -52,6 +53,9 @@ int main(void)
     rc = claudia_lcd_selftest();
     if (rc) { printk("[LCD_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[LCD_SELFTEST] PASS (semantic status sync only)\n");
+    rc = claudia_controls_selftest();
+    if (rc) { printk("[CONTROLS_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[CONTROLS_SELFTEST] PASS (synthetic encoder and media actions only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");
