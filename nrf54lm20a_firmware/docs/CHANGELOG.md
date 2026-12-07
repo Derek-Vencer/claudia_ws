@@ -1,10 +1,15 @@
 # Changelog
 
+## v0.2.5.4
+- Record v0.2.5.3 enabled FS/HS build checksums and physical HS enumeration; corrected 00/00/00 class and neutral strings confirmed.
+- Prioritize USB debug before matrix GPIO. Add isolated HS/FS dual-interface USB debug target: existing NKRO plus read-only FF00:0001 64-byte text HID, bounded nonwaiting log queue, RTT fallback and periodic status.
+- Add Python HID Console v0.5 (decoder/filter self-test and syntax check passed); Windows GUI/HID, NCS compile and physical dual-interface validation pending. No product GPIO or report-format changes to keyboard. 
+
 ## v0.2.5.3
 - Migrate tracked source paths, custom BSP, internal symbols, build variables, human-readable messages, USB/BLE strings and documentation to neutral nRF54LM20A naming. No rewrite of historic Git commits or remote repository settings.
 - Record v0.2.5.2 enabled FS/HS compile evidence. HS negotiation and descriptor correction remain pending physical confirmation.
 - Update USB lab bcdDevice to 0x0253 to identify new descriptors; preserve authorized VID/PID, power declaration contract, FS/HS 1000 us interval, GPIO guards and all existing build targets.
-- Add tracked-tree name audit and validate clean/forbidden text/path fixtures. All thirteen integrated native C11 and UBSan tests passed with 38 source/header blobs matched to the new tree. NCS builds and physical FS/HS verification pending.
+- Add tracked-tree name audit and validate clean/forbidden text/path fixtures. All thirteen integrated native C11 and UBSan tests passed with 38 source/header blobs matched to the new tree. User verified FS/HS builds and physical HS enumeration; FS bench retest and nine-target regression still pending.
 
 
 ## v0.2.5.2

@@ -1,6 +1,6 @@
 # nRF54LM20A tri-mode keyboard
 
-Version: v0.2.5.3 (neutral nRF54LM20A naming; USB FS/HS enumeration lab; not product firmware).
+Version: v0.2.5.4 (independent USB HID debug console; not product firmware).
 
 NCS baseline for compilation: v3.4.3. v0.2.5 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
@@ -40,7 +40,8 @@ The first command builds both DK applications; the second build command exercise
 - [Power policy v0.2.4](docs/POWER_POLICY_V024.md): configurable idle/brightness policy, sleep veto and qualified critical battery request. No power control or voltage thresholds; wireless power hardware and sleep supervisor remain pending.
 - [DFU policy v0.2.5](docs/DFU_POLICY_V025.md): authenticated-manifest admission contract, staged-write accounting, test-boot and trial decision logic. Simulated outcomes only; no crypto, MCUboot activation or update transport. Reference SDK layout reviewed without modifying partitions.
 - [Custom USB enumeration lab v0.2.5.1](docs/CUSTOM_USB_ENUM_V0251.md): isolated `bash scripts/build.sh custom-usb-enum` target, FS only, RTT and release-only HID. Default compile-only image cannot enumerate; enable requires reviewed hardware, authorized IDs and power allocation. The original custom keyboard remains USB-disabled. User verified physical FS enumeration with explicit lab parameters in v0.2.5.1.
-- [Custom USB HS v0.2.5.2](docs/CUSTOM_USB_HS_V0252.md): fix device class to 00/00/00, keep one HID interface; separate `custom-usb-hs` target with HS/FS configurations and 1000 us polling interval. User verified both enabled FS and HS HEX builds; corrected FS/HS bench enumeration still pending.
+- [Custom USB HS v0.2.5.2](docs/CUSTOM_USB_HS_V0252.md): fix device class to 00/00/00, keep one HID interface; separate `custom-usb-hs` target with HS/FS configurations and 1000 us polling interval. User verified v0.2.5.3 FS/HS builds and physical HS enumeration with corrected descriptors.
+- [USB debug console v0.2.5.4](docs/USB_DEBUG_V0254.md): separate read-only 64-byte vendor HID text channel and Python host console, enabled by `custom-usb-debug`; physical matrix work deferred until debug transport verified. No GPIO changes.
 - Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, verified bootloader/update transport and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto nRF54LM20A PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.

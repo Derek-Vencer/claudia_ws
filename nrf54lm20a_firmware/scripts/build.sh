@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="nrf54lm20a_kbd/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs) ;;
-    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs]" >&2; exit 2 ;;
+    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug) ;;
+    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -69,5 +69,6 @@ case "$role" in
     dongle-bridge-dk) build_one "$dk" dongle_bridge_dk dongle_bridge_dk ;;
     custom-usb-enum) build_one "$custom" custom_usb_enum keyboard_custom_usb_enum -- -DNRF54LM20A_USB_ENUM_HS=OFF ;;
     custom-usb-hs) build_one "$custom" custom_usb_enum keyboard_custom_usb_hs -- -DNRF54LM20A_USB_ENUM_HS=ON ;;
+    custom-usb-debug) build_one "$custom" custom_usb_enum keyboard_custom_usb_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash nRF54LM20A PCBA."
