@@ -16,6 +16,10 @@
 #include "matrix_probe.h"
 #include "matrix_gpio_lab.h"
 #endif
+#if NRF54LM20A_ENCODER_GPIO
+#include "encoder_gpio_lab.h"
+#include "controls.h"
+#endif
 
 #if !defined(CONFIG_BOARD_NRF54LM20A_KBD)
 #error "custom USB enumeration lab is for the nRF54LM20A provisional board"
@@ -24,7 +28,10 @@ BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(usbhs)));
 BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(vregusb)));
 BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(usbhs_bc12)));
 BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(radio)));
+#if !NRF54LM20A_ENCODER_GPIO
 BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio0)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio3)));
+#endif
 #if NRF54LM20A_MATRIX_GPIO
 BUILD_ASSERT(NRF54LM20A_USB_DEBUG);
 BUILD_ASSERT(NRF54LM20A_USB_ENUM_HS);
@@ -36,7 +43,6 @@ BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio1)));
 BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio2)));
 BUILD_ASSERT(!IS_ENABLED(CONFIG_GPIO));
 #endif
-BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio3)));
 BUILD_ASSERT(IS_ENABLED(CONFIG_RTT_CONSOLE));
 #if NRF54LM20A_USB_ENUM_HS
 BUILD_ASSERT(IS_ENABLED(CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED));
@@ -223,7 +229,7 @@ static int usb_start(void)
      * This lab exposes independent HID interface(s), with no IAD.
      * Class is defined by the interface descriptor, not the device. */
     CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
-    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0257));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0258));
 #if NRF54LM20A_USB_ENUM_HS
     if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
         printk("[USB] HS requested but controller lacks HS capability\n");
@@ -241,7 +247,7 @@ static int usb_start(void)
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(usbd_register_class(&enum_usbd, DEBUG_CLASS, USBD_SPEED_FS, 1));
 #endif
-    printk("[USB] class=00/00/00 bcdDevice=0257 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
+    printk("[USB] class=00/00/00 bcdDevice=0258 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));
@@ -265,6 +271,11 @@ int main(void)
     if (rc) { printk("[MATRIX_PROBE_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[MATRIX_PROBE_SELFTEST] PASS (mock GPIO ports only)\n");
 #endif
+#if NRF54LM20A_ENCODER_GPIO
+    rc = nrf54lm20a_controls_selftest();
+    if (rc) { printk("[CONTROLS_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[CONTROLS_SELFTEST] PASS (synthetic encoder and media only)\n");
+#endif
     memset(release_report, 0, NRF54LM20A_NKRO_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {
         printk("[USB] BLOCKED: enable, authorized VID/PID and reviewed power required\n");
@@ -283,6 +294,9 @@ int main(void)
         atomic_val_t current = atomic_get(&epoch);
         int64_t now = k_uptime_get();
         if (current != seen) {
+#if NRF54LM20A_ENCODER_GPIO
+            nrf54lm20a_encoder_gpio_service(false, now);
+#endif
 #if NRF54LM20A_MATRIX_GPIO
             nrf54lm20a_matrix_gpio_service(false, now);
 #endif
@@ -317,6 +331,11 @@ int main(void)
             atomic_get(&configuration) && !atomic_get(&fault) &&
             !usbd_is_suspended(&enum_usbd), now);
 #endif
+#if NRF54LM20A_ENCODER_GPIO
+        nrf54lm20a_encoder_gpio_service(atomic_get(&enabled) && atomic_get(&ready) &&
+            atomic_get(&configuration) && !atomic_get(&fault) &&
+            !usbd_is_suspended(&enum_usbd), now);
+#endif
         if (now >= next_log) {
             printk("[USB_STATUS] vbus_ready_count=%d enabled=%d reset_count=%d config=%d hid_ready=%d fault=%d submit=%d callback=%d reject=%d busy=%d leds=0x%02x\n",
                    (int)atomic_get(&vbus_events), (int)atomic_get(&enabled),
@@ -336,6 +355,9 @@ int main(void)
             nrf54lm20a_usb_debug_stats();
 #if NRF54LM20A_MATRIX_GPIO
             nrf54lm20a_matrix_gpio_status();
+#endif
+#if NRF54LM20A_ENCODER_GPIO
+            nrf54lm20a_encoder_gpio_status();
 #endif
 #endif
             next_log = now + 2000;

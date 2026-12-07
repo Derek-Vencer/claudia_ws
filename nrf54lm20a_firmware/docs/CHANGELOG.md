@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.5.8
+- Record 123 unique observed matrix positions with paired press/release coverage across user captures, including both encoder push switches. Not proof of fitted-key completeness or HID mapping. User debug drop=47 unchanged in the supplied intervals.
+- Add gated dual-encoder GPIO lab and separate custom-encoder-debug target. Private schematic pin/enable review completed; reviewed overlay supplied separately, with detent and direction calibration still required. No proprietary pin values committed. Both-edge callbacks, independent Gray-code decoders, bounded diagnostic event queue and per-encoder IRQ/step/error counters; direction labels are configurable conventions until calibrated. No consumer report transmission.
+- Preserve matrix scan algorithm, raw coverage, debug wire protocol and release-only USB keyboard; bcdDevice 0258. NCS target compilation and physical tests pending.
+
 ## v0.2.5.7
 - Record user all-key scan attempt after log flood hotfix: 96 distinct coordinates with matched press/release, no R0/R1 events as expected for partial scan; debug drop=47 constant, reject=0. Other unobserved special positions remain unqualified.
 - Add explicit full R mode (NRF54LM20A_MATRIX_FULL_R=1), runtime NFCT PADCONFIG via pinned Nordic HAL, readback before R0/R1 GPIO use; partial mode remains default. No UICR/RRAM writes, no NFC driver activation.

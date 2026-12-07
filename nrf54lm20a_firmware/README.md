@@ -1,6 +1,8 @@
 # nRF54LM20A tri-mode keyboard
 
-Version: v0.2.5.7 (opt-in full R matrix probe and coverage diagnostics; not product firmware).
+Version: v0.2.5.8 (opt-in dual rotary diagnostics with private reviewed GPIO overlay; not product firmware).
+
+- [Dual encoder lab v0.2.5.8](docs/ENCODER_GPIO_V0258.md): independent A/B edge capture, decoder and USB debug; board pin assignment and target validation required before hardware use.
 
 NCS baseline for compilation: v3.4.3. v0.2.5 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
