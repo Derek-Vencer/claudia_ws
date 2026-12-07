@@ -5,6 +5,7 @@
 #include "matrix_selftest.h"
 #include "matrix_filter.h"
 #include "hid_report.h"
+#include "ble_report.h"
 
 int main(void)
 {
@@ -28,6 +29,9 @@ int main(void)
         return 1;
     }
     printk("[HID_SELFTEST] PASS (report encoding only)\n");
+    rc = claudia_ble_selftest();
+    if (rc) { printk("[BLE_REPORT_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[BLE_REPORT_SELFTEST] PASS (encoding only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");

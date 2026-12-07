@@ -4,8 +4,9 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(claudia_keyboard_bringup)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../VERSION.txt" CLAUDIA_FW_VERSION LIMIT_COUNT 1)
 target_compile_definitions(app PRIVATE CLAUDIA_FW_VERSION=\"${CLAUDIA_FW_VERSION}\")
-target_include_directories(app PRIVATE ../../common ../../drivers/matrix ../../subsystems/usb_hid)
+target_include_directories(app PRIVATE ../../common ../../drivers/matrix ../../subsystems/usb_hid ../../subsystems/ble_hid)
 target_sources(app PRIVATE src/main.c ../../common/bringup.c
     ../../drivers/matrix/matrix_scan.c ../../drivers/matrix/matrix_selftest.c
     ../../drivers/matrix/matrix_filter.c ../../drivers/matrix/matrix_filter_selftest.c
-    ../../subsystems/usb_hid/hid_report.c ../../subsystems/usb_hid/hid_selftest.c)
+    ../../subsystems/usb_hid/hid_report.c ../../subsystems/usb_hid/hid_selftest.c
+    ../../subsystems/ble_hid/ble_report.c)

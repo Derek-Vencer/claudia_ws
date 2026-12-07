@@ -1,10 +1,17 @@
 # Changelog
 
+## v0.1.7
+- Record five successful v0.1.6 HEX outputs and 1000/125 us DTS settings.
+- Add independent BLE HIDS DK lab and portable 8-byte report encoder with rollover and boot/report mode format. USB NKRO remains unchanged.
+- Add encoder self-test to existing host/keyboard test suite; new encoder native C11 and UBSan passed.
+- Add manual 60s advertising, L2 security, single-bond ZMS settings and manual DK button test. Product GPIO/radio guards unchanged.
+- BLE target builds, pairing and host interoperability still pending. No product hardware activation or latency claims.
+
 ## v0.1.6
 - Record v0.1.5 four user HEX builds and USB HS-enabled .config.
 - Add separate 125 us HS USB DK throughput lab with FS 1 ms fallback; preserve 1000 us manual USB lab.
 - Add two-buffer asynchronous refill and interval/callback/submit/error diagnostics using all-release reports only.
-- No automatic key presses or product GPIO/USB activation. Default VID/PID still blocks enumeration. Callback rate is not proof of bus throughput; runtime and target build remain pending.
+- No automatic key presses or product GPIO/USB activation. Default VID/PID still blocks enumeration. Callback rate is not proof of bus throughput; user verified target builds, runtime remains pending.
 
 ## v0.1.5
 - Record v0.1.4 user-side three HEX builds; ELF self-test strings are not runtime results.

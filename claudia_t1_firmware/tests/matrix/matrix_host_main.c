@@ -1,6 +1,7 @@
 #include "matrix_selftest.h"
 #include "matrix_filter.h"
 #include "hid_report.h"
+#include "ble_report.h"
 #include <stdio.h>
 int main(void)
 {
@@ -13,5 +14,8 @@ int main(void)
     rc = claudia_hid_selftest();
     if (rc) { fprintf(stderr, "[HID_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[HID_SELFTEST] PASS (report encoding only)");
+    rc = claudia_ble_selftest();
+    if (rc) { fprintf(stderr, "[BLE_REPORT_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[BLE_REPORT_SELFTEST] PASS (encoding only)");
     return 0;
 }
