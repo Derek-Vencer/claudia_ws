@@ -12,6 +12,7 @@ if(NRF54LM20A_MATRIX_GPIO)
 endif()
 if(NRF54LM20A_USB_DEBUG)
   list(APPEND EXTRA_DTC_OVERLAY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/debug.overlay")
+  list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/debug.conf")
 endif()
 if(NRF54LM20A_USB_ENUM_HS)
   list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_SOURCE_DIR}/high_speed.conf")
@@ -86,7 +87,7 @@ target_include_directories(app PRIVATE ../../drivers/matrix ../../subsystems/usb
 target_sources(app PRIVATE src/main.c ../../subsystems/usb_hid/hid_report.c
     ../../subsystems/usb_hid/hid_selftest.c)
 if(NRF54LM20A_USB_DEBUG)
-  target_sources(app PRIVATE src/debug_hid.c)
+  target_sources(app PRIVATE src/debug_hid.c src/debug_wire.c)
 endif()
 if(NRF54LM20A_MATRIX_GPIO)
   target_sources(app PRIVATE src/matrix_gpio_lab.c

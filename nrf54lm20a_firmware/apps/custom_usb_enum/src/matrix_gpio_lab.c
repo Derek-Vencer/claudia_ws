@@ -96,8 +96,6 @@ static void fail(int rc)
     int clean = disconnect_pins();
     printk("[MATRIX] FAULT rc=%d cleanup=%d R=%08x S=%03x\n",
            rc, clean, (unsigned int)r, (unsigned int)s);
-    nrf54lm20a_usb_debug_printf("[MATRIX] FAULT rc=%d clean=%d R=%08x S=%03x",
-                                 rc, clean, (unsigned int)r, (unsigned int)s);
 }
 static int start(void)
 {
@@ -149,7 +147,6 @@ void nrf54lm20a_matrix_gpio_service(bool usb_active, int64_t now_ms)
             int rc = disconnect_pins();
             if (rc) { fail(rc); return; }
             printk("[MATRIX] PAUSE; pins disconnected\n");
-            nrf54lm20a_usb_debug_printf("[MATRIX] PAUSE; pins disconnected");
         }
         return;
     }

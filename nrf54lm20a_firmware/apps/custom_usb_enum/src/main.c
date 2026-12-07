@@ -97,7 +97,6 @@ static void iface_ready(const struct device *dev, bool active)
     atomic_clear(&idle_ms);
     atomic_inc(&epoch);
     printk("[USB] HID interface ready=%d\n", (int)active);
-    nrf54lm20a_usb_debug_printf("[USB] keyboard ready=%d", (int)active);
     /* Leave any outstanding buffer owned until its callback. */
 }
 static void input_done(const struct device *dev, const uint8_t *const report)
@@ -151,13 +150,11 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
     case USBD_MSG_VBUS_READY:
         atomic_inc(&vbus_events);
         printk("[USB] VBUS_READY\n");
-        nrf54lm20a_usb_debug_printf("[USB] VBUS_READY");
         if (!atomic_get(&fault) && !atomic_get(&enabled)) {
             rc = usbd_enable(ctx);
             if (!rc || rc == -EALREADY) {
                 atomic_set(&enabled, 1);
                 printk("[USB] enabled (awaiting host reset)\n");
-                nrf54lm20a_usb_debug_printf("[USB] enabled");
                 rc = 0;
             }
         }
@@ -167,7 +164,6 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
         atomic_clear(&configuration);
         atomic_inc(&epoch);
         printk("[USB] VBUS_REMOVED\n");
-        nrf54lm20a_usb_debug_printf("[USB] VBUS_REMOVED");
         if (atomic_cas(&enabled, 1, 0)) {
             rc = usbd_disable(ctx);
             if (rc == -EALREADY) rc = 0;
@@ -178,30 +174,24 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
         atomic_clear(&configuration);
         atomic_inc(&epoch);
         printk("[USB] RESET speed=%s\n", usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
-        nrf54lm20a_usb_debug_printf("[USB] RESET speed=%s", usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
         break;
     case USBD_MSG_CONFIGURATION:
         atomic_set(&configuration, msg->status);
         atomic_inc(&epoch);
         printk("[USB] CONFIGURATION=%d speed=%s\n", msg->status,
                usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
-        nrf54lm20a_usb_debug_printf("[USB] CONFIG=%d speed=%s", msg->status,
-                                    usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
         break;
     case USBD_MSG_SUSPEND:
         printk("[USB] SUSPEND\n");
-        nrf54lm20a_usb_debug_printf("[USB] SUSPEND");
         break;
     case USBD_MSG_RESUME:
         atomic_inc(&epoch);
         printk("[USB] RESUME\n");
-        nrf54lm20a_usb_debug_printf("[USB] RESUME");
         break;
     case USBD_MSG_UDC_ERROR:
     case USBD_MSG_STACK_ERROR:
         atomic_set(&fault, 1);
         printk("[USB] ERROR type=%d status=%d\n", (int)msg->type, msg->status);
-        nrf54lm20a_usb_debug_printf("[USB] ERROR type=%d status=%d", (int)msg->type, msg->status);
         break;
     default:
         break;
@@ -233,7 +223,7 @@ static int usb_start(void)
      * This lab exposes independent HID interface(s), with no IAD.
      * Class is defined by the interface descriptor, not the device. */
     CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
-    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0255));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0256));
 #if NRF54LM20A_USB_ENUM_HS
     if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
         printk("[USB] HS requested but controller lacks HS capability\n");
@@ -251,7 +241,7 @@ static int usb_start(void)
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(usbd_register_class(&enum_usbd, DEBUG_CLASS, USBD_SPEED_FS, 1));
 #endif
-    printk("[USB] class=00/00/00 bcdDevice=0255 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
+    printk("[USB] class=00/00/00 bcdDevice=0256 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));
@@ -270,12 +260,10 @@ int main(void)
     int rc = nrf54lm20a_hid_selftest();
     if (rc) { printk("[HID_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[HID_SELFTEST] PASS (report encoding only)\n");
-    nrf54lm20a_usb_debug_printf("[HID_SELFTEST] PASS (report encoding only)");
 #if NRF54LM20A_MATRIX_GPIO
     rc = nrf54lm20a_probe_selftest();
     if (rc) { printk("[MATRIX_PROBE_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[MATRIX_PROBE_SELFTEST] PASS (mock GPIO ports only)\n");
-    nrf54lm20a_usb_debug_printf("[MATRIX_PROBE_SELFTEST] PASS (mock GPIO)");
 #endif
     memset(release_report, 0, NRF54LM20A_NKRO_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {

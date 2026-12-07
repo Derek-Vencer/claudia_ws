@@ -1,9 +1,15 @@
 # Changelog
 
+## v0.2.5.6
+- Record physical v0.2.5.5 raw matrix scan: five observed coordinates, 56 edges/28 pairs, all-released snapshot and no reported scan/queue errors. Roughly 90 Hz observed; not a latency result.
+- Unified deferred Zephyr log backend forwards enabled LOG_DBG/INF/WRN/ERR, hexdumps and printk to independent USB debug HID; keep nonblocking RTT fallback, retain explicit USB-stack levels to avoid transport feedback, remove mirrored duplicates.
+- 64-byte framed HID v1 with bounded 1024-byte records, packet sequence and truncation/loss diagnostics. Preserve two USB interfaces and endpoint intervals. Python console v0.6 supports old text and new framed reports, dynamic module filters, default suppression of status chatter, warning override, bounded history and save-all/visible.
+- Portable wire C11 and UBSan tests, Python decoder/filter tests, C-to-Python interoperability and mocked Tk filter-preset smoke test passed. Actual NCS build, Windows HID and physical new backend verification pending. No electrical or matrix scan changes.
+
 ## v0.2.5.5
 - Record physical v0.2.5.4 dual-interface HS enumeration and successful Python console reception (three status groups, no reported debug drops/rejects).
 - Add portable matrix probe and isolated custom-matrix-debug target, with separate explicit matrix test gate; S open-drain/R pull-up, R0/R1 excluded, readback checks, fault cleanup, raw coordinate logs and periodic full snapshot. Keep keyboard release-only and original GPIO guards.
-- All fourteen integrated C11 and UBSan host tests passed; NCS target build and actual matrix scan pending. No UICR change or actual key mapping.
+- All fourteen integrated C11 and UBSan host tests passed; user verified actual raw scan on five coordinates. Remaining matrix and full regression pending. No UICR change or actual key mapping.
 
 ## v0.2.5.4
 - Record v0.2.5.3 enabled FS/HS build checksums and physical HS enumeration; corrected 00/00/00 class and neutral strings confirmed.
