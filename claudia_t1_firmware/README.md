@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.2.5 (DFU staging and trial-boot policy; not product firmware).
+Version: v0.2.5.1 (isolated custom USB enumeration lab; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.2.4 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.2.5 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -37,6 +37,7 @@ The first command builds both DK applications; the second build command exercise
 - [Encoder and media core v0.2.3](docs/CONTROLS_V023.md): independent Gray-code decoder and ordered consumer press/release actions. Product mapping, GPIO, actual consumer descriptors and transport integration remain pending.
 - [Power policy v0.2.4](docs/POWER_POLICY_V024.md): configurable idle/brightness policy, sleep veto and qualified critical battery request. No power control or voltage thresholds; wireless power hardware and sleep supervisor remain pending.
 - [DFU policy v0.2.5](docs/DFU_POLICY_V025.md): authenticated-manifest admission contract, staged-write accounting, test-boot and trial decision logic. Simulated outcomes only; no crypto, MCUboot activation or update transport. Reference SDK layout reviewed without modifying partitions.
+- [Custom USB enumeration lab v0.2.5.1](docs/CUSTOM_USB_ENUM_V0251.md): isolated `bash scripts/build.sh custom-usb-enum` target, FS only, RTT and release-only HID. Default compile-only image cannot enumerate; enable requires reviewed hardware, authorized IDs and power allocation. The original custom keyboard remains USB-disabled.
 - Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, verified bootloader/update transport and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.

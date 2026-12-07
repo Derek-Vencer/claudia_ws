@@ -1,9 +1,14 @@
 # Changelog
 
+## v0.2.5.1
+- Record nine user v0.2.5 HEX outputs and reported non-enumeration. Existing custom image intentionally disables USB, independent of DFU policy.
+- Add isolated custom-usb-enum lab target with USB regulator/UDC app overlay, FS-only release reports and RTT VBUS/reset/configuration diagnostics. Keep original nine-target regression and BSP guards intact.
+- Default compile-only; explicit test enable requires authorized IDs and reviewed bus-power descriptor. NCS compile and physical hardware/boot/USB validation pending. No programming or SDK changes.
+
 ## v0.2.5
 - Record nine v0.2.4 user HEX builds and power version/checksum evidence.
 - Add transport-neutral DFU staging/activation policy, authenticated-manifest admission contract, size/offset/version checks, chunk tokens, safe abort/recovery states and trial-boot eligibility.
-- New standalone C11 and UBSan tests passed; integrate DFU self-test into host/keyboard suite. Full thirteen-test integration and nine NCS builds pending.
+- New standalone C11 and UBSan tests passed; integrate DFU self-test into host/keyboard suite. User reported nine NCS HEX outputs; full executed host suite and physical validation pending.
 - Review NCS v3.4.3 MCUboot reference layout/API without changing partitions or enabling bootloader, cryptography, NVM writes, actual OTA or reboot. Preserve prior targets and hardware guards.
 
 ## v0.2.4

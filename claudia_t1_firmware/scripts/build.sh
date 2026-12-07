@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="claudia_t1/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk) ;;
-    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk]" >&2; exit 2 ;;
+    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum) ;;
+    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -67,5 +67,6 @@ case "$role" in
     rf-ptx-dk) build_one "$dk" rf_dk rf_ptx_dk -- -DCLAUDIA_RF_ROLE=PTX ;;
     rf-prx-dk) build_one "$dk" rf_dk rf_prx_dk -- -DCLAUDIA_RF_ROLE=PRX ;;
     dongle-bridge-dk) build_one "$dk" dongle_bridge_dk dongle_bridge_dk ;;
+    custom-usb-enum) build_one "$custom" custom_usb_enum keyboard_custom_usb_enum ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash Claudia PCBA."

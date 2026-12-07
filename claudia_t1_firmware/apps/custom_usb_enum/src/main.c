@@ -1,0 +1,237 @@
+/* Provisional custom-board USB-only enumeration lab. No matrix or nonzero
+ * keyboard reports. Do not use on an unqualified board. */
+#include <errno.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/sys/atomic.h>
+#include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
+#include <zephyr/usb/usbd.h>
+#include <zephyr/usb/class/usbd_hid.h>
+#include "hid_report.h"
+
+#if !defined(CONFIG_BOARD_CLAUDIA_T1)
+#error "custom USB enumeration lab is for the Claudia provisional board"
+#endif
+BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(usbhs)));
+BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(vregusb)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(usbhs_bc12)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(radio)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio0)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio1)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio2)));
+BUILD_ASSERT(!DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(gpio3)));
+BUILD_ASSERT(!IS_ENABLED(CONFIG_GPIO));
+BUILD_ASSERT(IS_ENABLED(CONFIG_RTT_CONSOLE));
+BUILD_ASSERT(!IS_ENABLED(CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED));
+BUILD_ASSERT(IS_ENABLED(CONFIG_USBD_MAX_SPEED_FULL));
+
+static volatile unsigned int lab_enable = CLAUDIA_USB_TEST_ENABLE;
+USBD_DEVICE_DEFINE(enum_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
+                   CLAUDIA_USB_VID, CLAUDIA_USB_PID);
+USBD_DESC_LANG_DEFINE(enum_lang);
+USBD_DESC_MANUFACTURER_DEFINE(enum_mfr, "Claudia Lab");
+USBD_DESC_PRODUCT_DEFINE(enum_product, "Claudia T1 USB Enum Lab");
+/* Wired bus-powered internal function only. Power is 2 mA units. */
+USBD_CONFIGURATION_DEFINE(enum_fs, 0, CLAUDIA_USB_POWER_MA / 2, NULL);
+static const struct device *const udc_dev = DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0));
+static const struct device *const hid_dev = DEVICE_DT_GET_ONE(zephyr_hid_device);
+UDC_STATIC_BUF_DEFINE(release_report, CLAUDIA_NKRO_SIZE);
+
+static atomic_t vbus_events, reset_events, configuration, enabled, ready;
+static atomic_t epoch, busy, fault, leds, idle_ms, submitted, completed, rejected;
+
+static void iface_ready(const struct device *dev, bool active)
+{
+    ARG_UNUSED(dev);
+    atomic_set(&ready, active);
+    atomic_clear(&leds);
+    atomic_clear(&idle_ms);
+    atomic_inc(&epoch);
+    printk("[USB] HID interface ready=%d\n", (int)active);
+    /* Leave any outstanding buffer owned until its callback. */
+}
+static void input_done(const struct device *dev, const uint8_t *const report)
+{
+    ARG_UNUSED(dev);
+    if (report != release_report || !atomic_cas(&busy, 1, 0)) {
+        atomic_set(&fault, 1);
+        return;
+    }
+    atomic_inc(&completed); /* Completion callback, not proof of bus delivery. */
+}
+static int get_report(const struct device *dev, uint8_t type, uint8_t id,
+                      uint16_t len, uint8_t *const buf)
+{
+    ARG_UNUSED(dev);
+    if (id || !buf) return -ENOTSUP;
+    if (type == HID_REPORT_TYPE_INPUT) {
+        unsigned int n = MIN(len, CLAUDIA_NKRO_SIZE);
+        memset(buf, 0, n);
+        return (int)n;
+    }
+    if (type == HID_REPORT_TYPE_OUTPUT && len >= 1) {
+        buf[0] = (uint8_t)atomic_get(&leds);
+        return 1;
+    }
+    return -ENOTSUP;
+}
+static int set_report(const struct device *dev, uint8_t type, uint8_t id,
+                      uint16_t len, const uint8_t *const buf)
+{
+    ARG_UNUSED(dev);
+    if (type != HID_REPORT_TYPE_OUTPUT || id || len != 1 || !buf) return -ENOTSUP;
+    atomic_set(&leds, buf[0] & CLAUDIA_LED_MASK);
+    return 0;
+}
+static void set_idle(const struct device *dev, uint8_t id, uint32_t ms)
+{
+    ARG_UNUSED(dev);
+    if (!id) atomic_set(&idle_ms, (atomic_val_t)ms);
+}
+static const struct hid_device_ops ops = {
+    .iface_ready = iface_ready, .get_report = get_report,
+    .set_report = set_report, .set_idle = set_idle, .input_report_done = input_done,
+};
+
+static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const msg)
+{
+    int rc = 0;
+    switch (msg->type) {
+    case USBD_MSG_VBUS_READY:
+        atomic_inc(&vbus_events);
+        printk("[USB] VBUS_READY\n");
+        if (!atomic_get(&fault) && !atomic_get(&enabled)) {
+            rc = usbd_enable(ctx);
+            if (!rc || rc == -EALREADY) {
+                atomic_set(&enabled, 1);
+                printk("[USB] enabled (awaiting host reset)\n");
+                rc = 0;
+            }
+        }
+        break;
+    case USBD_MSG_VBUS_REMOVED:
+        atomic_clear(&ready);
+        atomic_clear(&configuration);
+        atomic_inc(&epoch);
+        printk("[USB] VBUS_REMOVED\n");
+        if (atomic_cas(&enabled, 1, 0)) {
+            rc = usbd_disable(ctx);
+            if (rc == -EALREADY) rc = 0;
+        }
+        break;
+    case USBD_MSG_RESET:
+        atomic_inc(&reset_events);
+        atomic_clear(&configuration);
+        atomic_inc(&epoch);
+        printk("[USB] RESET speed=%s\n", usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
+        break;
+    case USBD_MSG_CONFIGURATION:
+        atomic_set(&configuration, msg->status);
+        atomic_inc(&epoch);
+        printk("[USB] CONFIGURATION=%d speed=%s\n", msg->status,
+               usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
+        break;
+    case USBD_MSG_SUSPEND:
+        printk("[USB] SUSPEND\n");
+        break;
+    case USBD_MSG_RESUME:
+        atomic_inc(&epoch);
+        printk("[USB] RESUME\n");
+        break;
+    case USBD_MSG_UDC_ERROR:
+    case USBD_MSG_STACK_ERROR:
+        atomic_set(&fault, 1);
+        printk("[USB] ERROR type=%d status=%d\n", (int)msg->type, msg->status);
+        break;
+    default:
+        break;
+    }
+    if (rc) {
+        atomic_set(&fault, 1);
+        printk("[USB] VBUS operation failed=%d; reset for another attempt\n", rc);
+    }
+}
+
+#define CHECK_STEP(expr) do { int result = (expr); \
+    printk("[USB] " #expr " => %d\n", result); if (result) return result; \
+} while (0)
+static int usb_start(void)
+{
+    printk("[USB] UDC ready=%d HID ready=%d\n",
+           (int)device_is_ready(udc_dev), (int)device_is_ready(hid_dev));
+    if (!device_is_ready(udc_dev) || !device_is_ready(hid_dev)) return -ENODEV;
+    CHECK_STEP(hid_device_register(hid_dev, claudia_nkro_descriptor,
+                                  claudia_nkro_descriptor_size, &ops));
+    CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_lang));
+    CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_mfr));
+    CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_product));
+    CHECK_STEP(usbd_add_configuration(&enum_usbd, USBD_SPEED_FS, &enum_fs));
+    CHECK_STEP(usbd_register_class(&enum_usbd, "hid_0", USBD_SPEED_FS, 1));
+    usbd_self_powered(&enum_usbd, false);
+    CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
+    CHECK_STEP(usbd_init(&enum_usbd));
+    /* Nordic VBUS regulator event must drive attach. Do not force enable. */
+    if (!usbd_can_detect_vbus(&enum_usbd)) return -ENOTSUP;
+    printk("[USB] init complete; waiting for VBUS_READY (may already be queued)\n");
+    return 0;
+}
+int main(void)
+{
+    printk("\nClaudia T1 custom USB enumeration lab v" CLAUDIA_FW_VERSION "\n");
+    printk("[BOOT] board=%s soc=%s; RTT; FS-only; no key input\n",
+           CONFIG_BOARD_TARGET, CONFIG_SOC);
+    int rc = claudia_hid_selftest();
+    if (rc) { printk("[HID_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[HID_SELFTEST] PASS (report encoding only)\n");
+    memset(release_report, 0, CLAUDIA_NKRO_SIZE);
+    if (!lab_enable || !CLAUDIA_USB_VID || !CLAUDIA_USB_PID || !CLAUDIA_USB_POWER_MA) {
+        printk("[USB] BLOCKED: enable, authorized VID/PID and reviewed power required\n");
+        return 0;
+    }
+    printk("[USB] VID=0x%04x PID=0x%04x bus_power_ma=%u\n",
+           (unsigned int)CLAUDIA_USB_VID, (unsigned int)CLAUDIA_USB_PID,
+           (unsigned int)CLAUDIA_USB_POWER_MA);
+    rc = usb_start();
+    if (rc) { printk("[USB] init failed=%d\n", rc); return rc; }
+    atomic_val_t seen = -1;
+    bool initial = true;
+    int64_t last_ms = 0, next_log = k_uptime_get() + 2000;
+    for (;;) {
+        atomic_val_t current = atomic_get(&epoch);
+        if (current != seen) { seen = current; initial = true; }
+        int64_t now = k_uptime_get();
+        atomic_val_t idle = atomic_get(&idle_ms);
+        if (atomic_get(&ready) && atomic_get(&configuration) &&
+            !atomic_get(&fault) && !usbd_is_suspended(&enum_usbd) &&
+            (initial || (idle > 0 && now - last_ms >= idle)) &&
+            atomic_cas(&busy, 0, 1)) {
+            if (atomic_get(&epoch) != current || !atomic_get(&ready)) {
+                atomic_clear(&busy);
+            } else {
+                rc = hid_device_submit_report(hid_dev, CLAUDIA_NKRO_SIZE, release_report);
+                if (rc) {
+                    atomic_clear(&busy);
+                    atomic_inc(&rejected);
+                } else {
+                    atomic_inc(&submitted);
+                    initial = false;
+                    last_ms = now;
+                }
+            }
+        }
+        if (now >= next_log) {
+            printk("[USB_STATUS] vbus_ready_count=%d enabled=%d reset_count=%d config=%d hid_ready=%d fault=%d submit=%d callback=%d reject=%d busy=%d leds=0x%02x\n",
+                   (int)atomic_get(&vbus_events), (int)atomic_get(&enabled),
+                   (int)atomic_get(&reset_events), (int)atomic_get(&configuration),
+                   (int)atomic_get(&ready), (int)atomic_get(&fault),
+                   (int)atomic_get(&submitted), (int)atomic_get(&completed),
+                   (int)atomic_get(&rejected), (int)atomic_get(&busy),
+                   (unsigned int)atomic_get(&leds));
+            next_log = now + 2000;
+        }
+        k_sleep(K_MSEC(5));
+    }
+}
