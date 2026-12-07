@@ -1,10 +1,19 @@
-/* Compile-only bring-up diagnostics. No product GPIO activation. */
+/* Compile-only bring-up and simulated matrix diagnostics. */
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 #include "bringup.h"
+#include "matrix_selftest.h"
 
 int main(void)
 {
     claudia_bringup_report("keyboard");
+    printk("[MATRIX_SELFTEST] start: simulated I/O only\n");
+    int rc = claudia_matrix_selftest();
+    if (rc != 0) {
+        printk("[MATRIX_SELFTEST] FAIL line=%d; stop application\n", rc);
+        return 1;
+    }
+    printk("[MATRIX_SELFTEST] PASS (simulated I/O only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");

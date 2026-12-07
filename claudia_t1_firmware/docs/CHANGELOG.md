@@ -1,11 +1,19 @@
 # Changelog
 
+## v0.1.3
+- Record v0.1.2 user-side build evidence.
+- Add portable 17 x 8 logical matrix scanner with abstract I/O, two scan orientations, complete-frame publication and raw press/release differences.
+- Add shared host/keyboard simulated-I/O self-test and host test script.
+- Preserve custom BSP and safety guards; no GPIO activation, debounce or HID transport.
+- Ignore root Data_Sheet directory to prevent accidental uploads. No datasheet files added.
+- Host C tests passed; NCS compilation and hardware validation pending.
+
 ## v0.1.2
 - Record v0.1.1 user-side custom and DK HEX build evidence.
 - Add shared boot diagnostics, FICR part/variant/package reads, reset flag reporting without clearing, configured clock summary and uptime.
 - Print candidate matrix inventory without touching GPIO or UICR; add compile-time custom board guard assertions.
 - Retain v3.4.3 SDK, existing BSP and build scripts; no USB/BLE/ESB or PCBA programming.
-- v0.1.2 builds and runtime diagnostics pending validation.
+- v0.1.2 DK and custom HEX builds verified by user; runtime diagnostics pending.
 
 ## v0.1.1
 - Retain NCS v3.4.3 and the proven v0.1.0 DK smoke-test structure.
