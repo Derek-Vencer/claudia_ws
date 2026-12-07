@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Build only. Never flashes or changes SDK contents.
+set -euo pipefail
+
+app="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+sdk="${CLAUDIA_SDK_ROOT:-$HOME/ncs/v3.4.3}"
+out="${CLAUDIA_BUILD_ROOT:-$HOME/claudia_build}"
+role="${1:-all}"
+dk="nrf54lm20dk/nrf54lm20a/cpuapp"
+custom="claudia_t1/nrf54lm20a/cpuapp"
+
+case "$role" in
+    all|keyboard|dongle|custom-keyboard) ;;
+    *) echo "Usage: bash scripts/build.sh [all|keyboard|dongle|custom-keyboard]" >&2; exit 2 ;;
+esac
+command -v west >/dev/null || {
+    echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
+}
+[[ -d "$sdk/nrf" && -d "$sdk/zephyr" ]] || {
+    echo "ERROR: SDK not found: $sdk" >&2; exit 1;
+}
+revision="$(git -C "$sdk/nrf" rev-parse HEAD)"
+expected="$(git -C "$sdk/nrf" rev-parse 'refs/tags/v3.4.3^{commit}')" || {
+    echo "ERROR: Cannot verify NCS v3.4.3 tag." >&2; exit 1;
+}
+[[ "$revision" == "$expected" ]] || {
+    echo "ERROR: SDK HEAD is not v3.4.3." >&2; exit 1;
+}
+cd "$sdk"
+sdk="$(pwd -P)"
+[[ "$(west topdir)" == "$sdk" ]] || {
+    echo "ERROR: west workspace does not match SDK directory." >&2; exit 1;
+}
+mkdir -p "$out"
+out="$(cd -- "$out" && pwd -P)"
+
+build_one() {
+    local target="$1" name="$2" dest="$3"
+    echo "=== $name | $target ==="
+    west build -p always --no-sysbuild -b "$target" -d "$out/$dest" "$app/apps/$name"
+    test -s "$out/$dest/zephyr/zephyr.hex"
+    ls -lh "$out/$dest/zephyr/zephyr.hex"
+}
+case "$role" in
+    all)
+        build_one "$dk" keyboard keyboard
+        build_one "$dk" dongle dongle
+        ;;
+    keyboard) build_one "$dk" keyboard keyboard ;;
+    dongle) build_one "$dk" dongle dongle ;;
+    custom-keyboard) build_one "$custom" keyboard keyboard_custom ;;
+esac
+echo "Build complete. Compile-test images only; DO NOT flash Claudia PCBA."

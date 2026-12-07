@@ -1,51 +1,31 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.1.0 (Phase 1 SDK bring-up starter; not product firmware).
+Version: v0.1.1 (SDK bring-up and provisional BSP; not product firmware).
 
-Candidate SDK baseline: nRF Connect SDK v3.4.3 LTS. Check the physical SoC silicon revision and Nordic compatibility matrix before programming hardware. Engineering A is not listed for NCS 3.4.x; the published matrix currently lists 3.4.0/3.4.1 for Engineering B and revision 1. v3.4.3 is a candidate, not a confirmed hardware-qualified revision.
+NCS baseline for compilation: v3.4.3. v0.1.0 DK keyboard build passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+
+## WSL (recommended for this project)
+
+Install the Nordic SDK and matching toolchain separately under ~/ncs. Keep the application repository under /mnt/c/Project/claudia_ws/claudia_t1_firmware. See [WSL setup](docs/WSL_SETUP.md).
+
+```bash
+nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell
+cd /mnt/c/Project/claudia_ws/claudia_t1_firmware
+bash scripts/build.sh all
+bash scripts/build.sh custom-keyboard
+```
+
+The first command builds both DK applications; the second build command exercises the provisional Claudia keyboard target. Outputs go to ~/claudia_build. No SDK download, Git modification or flashing occurs in the build script.
 
 ## Scope
 
-- Keyboard and dongle are separate minimal Zephyr build-smoke-test applications.
-- Both currently target the official nRF54LM20A DK, not the Claudia PCB. The actual dongle SoC and custom board pin assignments remain unconfirmed.
-- No key matrix, USB HID, BLE HID, ESB, RGB, LCD, custom GPIO, bootloader, or DFU functionality has been implemented yet.
-- No compilation, flashing, or target testing has been performed in the package authoring environment.
-- Hardware drawings and vendor-confidential datasheets are not included.
+- Keyboard and dongle remain heartbeat smoke tests. Both official DK targets are retained.
+- Custom keyboard target: claudia_t1/nrf54lm20a/cpuapp, RTT console, no active product GPIO pinmux.
+- [GPIO review](docs/GPIO_REVIEW.md), [board status](boards/README.md), [bring-up gates](docs/BRINGUP.md), [changelog](docs/CHANGELOG.md).
+- Matrix scan, USB HID, BLE HID, RF ESB, RGB, LCD, DFU and custom dongle remain to be implemented.
+- Raw schematics and restricted vendor datasheets are not committed.
+- **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.
 
-## Windows 11 setup
+Windows users can still use the existing [Windows setup](docs/WINDOWS_SETUP.md) and DK-only script. If installing a separate SDK workspace through SDK Manager, invoke west from that workspace with the absolute application path instead of running west init inside this repository.
 
-Install Git, GitHub CLI, nRF Util, and optionally VS Code with nRF Connect for VS Code and SEGGER J-Link. Follow the detailed steps in [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
-
-The project is a west manifest repository. The SDK and its dependencies are fetched directly from Nordic and other upstream repositories; they are not duplicated in the application Git repository. Use a short ASCII workspace path, for example `C:\Project\claudia_ws`.
-
-From the toolchain environment, inside the workspace (with the project already cloned or extracted):
-
-```bat
-west init -l claudia_t1_firmware
-west update
-cd claudia_t1_firmware
-scripts\build_dk.cmd all
-```
-
-Expected outputs if builds succeed:
-
-- `build/keyboard/zephyr/zephyr.hex`
-- `build/dongle/zephyr/zephyr.hex`
-
-Do not flash these DK images to the Claudia keyboard or dongle PCB. A reviewed custom board definition is required first.
-
-## Layout
-
-- `west.yml`: SDK dependency manifest (NCS v3.4.3).
-- `apps/keyboard`: minimal keyboard build smoke test.
-- `apps/dongle`: minimal dongle build smoke test.
-- `boards`: reserved for reviewed custom board files.
-- `scripts`: build-only Windows command script.
-- `docs`: setup instructions and bring-up plan.
-
-## Official references
-
-- https://github.com/nrfconnect/sdk-nrf/tree/v3.4.3
-- https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/releases_and_maturity/releases/release-notes-3.4.3.html
-- https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/app_dev/create_application.html
-- https://docs.nordicsemi.com/r/bundle/comp_matrix_nrf54lm20a/page/comp/nrf54lm20a/nrf54lm20a_nrf_connect_sdk.html
+Official board porting reference: https://docs.zephyrproject.org/latest/hardware/porting/board_porting.html
