@@ -1,6 +1,0 @@
-board:
-  name: claudia_t1
-  full_name: Claudia T1 keyboard (provisional compile-only BSP)
-  vendor: others
-  socs:
-    - name: nrf54lm20a

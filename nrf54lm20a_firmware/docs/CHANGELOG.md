@@ -1,0 +1,126 @@
+# Changelog
+
+## v0.2.5.3
+- Migrate tracked source paths, custom BSP, internal symbols, build variables, human-readable messages, USB/BLE strings and documentation to neutral nRF54LM20A naming. No rewrite of historic Git commits or remote repository settings.
+- Record v0.2.5.2 enabled FS/HS compile evidence. HS negotiation and descriptor correction remain pending physical confirmation.
+- Update USB lab bcdDevice to 0x0253 to identify new descriptors; preserve authorized VID/PID, power declaration contract, FS/HS 1000 us interval, GPIO guards and all existing build targets.
+- Add tracked-tree name audit and validate clean/forbidden text/path fixtures. All thirteen integrated native C11 and UBSan tests passed with 38 source/header blobs matched to the new tree. NCS builds and physical FS/HS verification pending.
+
+
+## v0.2.5.2
+- Record user physical v0.2.5.1 FS enumeration evidence including explicit IDs and enabled HEX checksum.
+- Fix standalone HID device class triple to 00/00/00 for FS and HS; lab bcdDevice=0x0252. Keep HID report unchanged.
+- Add separate custom-usb-hs target with HS negotiation, FS fallback, 1000 us interval and RTT. Preserve FS target and previous hardware guards. User verified enabled FS/HS builds; physical descriptor and HS tests pending.
+
+## v0.2.5.1
+- Record nine user v0.2.5 HEX outputs and reported non-enumeration. Existing custom image intentionally disables USB, independent of DFU policy.
+- Add isolated custom-usb-enum lab target with USB regulator/UDC app overlay, FS-only release reports and RTT VBUS/reset/configuration diagnostics. Keep original nine-target regression and BSP guards intact.
+- Default compile-only; explicit test enable requires authorized IDs and reviewed bus-power descriptor. User verified enabled NCS HEX and physical Full-Speed enumeration; RTT, HS, sustained reports and other hardware validation pending. No programming or SDK changes.
+
+## v0.2.5
+- Record nine v0.2.4 user HEX builds and power version/checksum evidence.
+- Add transport-neutral DFU staging/activation policy, authenticated-manifest admission contract, size/offset/version checks, chunk tokens, safe abort/recovery states and trial-boot eligibility.
+- New standalone C11 and UBSan tests passed; integrate DFU self-test into host/keyboard suite. User reported nine NCS HEX outputs; full executed host suite and physical validation pending.
+- Review NCS v3.4.3 MCUboot reference layout/API without changing partitions or enabling bootloader, cryptography, NVM writes, actual OTA or reboot. Preserve prior targets and hardware guards.
+
+## v0.2.4
+- Record nine v0.2.3 user HEX builds and controls version/checksum evidence.
+- Add portable configurable power policy with qualified source/battery class, active/dim/sleep-candidate/shutdown-request decisions, idle timers, auxiliary brightness caps and sleep veto reasons.
+- New standalone C11 and UBSan tests passed; integrate power self-test into host/keyboard suite. User verified nine NCS HEX outputs; full twelve-test host integration and runtime validation pending.
+- No voltage/charge thresholds, real ADC, PM entry, power switching or PCBA programming. Preserve prior nine targets and board guards.
+
+## v0.2.3
+- Record nine v0.2.2 user HEX builds and LCD version/checksum evidence.
+- Add portable independent full/half-step encoder decoder and bounded consumer usage pulse queue with release ordering and stale-epoch/fault protection.
+- New standalone native C11 and UBSan tests passed; integrate controls self-test into keyboard/host suite. User verified nine NCS HEX outputs; full eleven-test host integration and runtime validation pending.
+- No product pin activation, consumer report descriptor changes, or real media transmission. Existing keyboard reports and nine targets unchanged.
+
+## v0.2.2
+- Record nine v0.2.1.1 user HEX builds and version/checksum evidence.
+- Review LCD module and panel documents privately; separate display processor protocol remains unverified.
+- Add portable LCD status synchronization, dirty fields, coalescing, rate limiting, epoch/token protection and timeout/fault handling.
+- Standalone new C11/UBSan tests passed; integrate LCD self-test into host/keyboard suite. User verified nine NCS HEX outputs; full host integration and runtime verification pending.
+- No panel register commands or SPI/USB/power activation. Preserve nine targets and hardware guards.
+
+## v0.2.1.1
+- Record nine user v0.2.1 HEX builds; review both supplied CHROMA Rev.C specifications privately.
+- Correct U16 I2C address to 0x6F and add 216/108 sparse PWM register serialization and independent configuration.
+- Add callback-driven initialization, 8-bit PWM, GCC lab cap, config/current readback, latch and changed-frame tracking. Fault blocks further writes except best-effort shutdown.
+- New native C11/UBSan mock bus tests passed; add keyboard/host self-test. No real I2C/SDB/power activation. User verified nine NCS HEX outputs; full host suite, electrical verification and real LED mapping pending.
+
+## v0.2.1
+- Record v0.2.0 user nine-target HEX build evidence and custom board/banner/checksum.
+- Add 540-byte RGB logical channel core for two 216-channel banks and one 108-channel bank, explicit routes, brightness and dirty-bank mask.
+- Add RGB host/keyboard self-test with synthetic mapping and invalid input checks. Standalone new RGB native C11 and UBSan tests passed.
+- CHROMA Rev.C IC datasheets, real routing and register driver are pending; no GPIO/I2C/LED hardware activation. Preserve all nine targets and BSP guards. Full NCS and integrated host regression pending.
+
+## v0.2.0
+- Record nine v0.1.9 user HEX outputs and combined ESB/USB HID compile configuration.
+- Add simulated tri-mode manager with explicit OFF/USB/BLE/RF requests, serialized start/send/stop actions and existing report encoders.
+- Add initial and old-mode release, release-to-arm, session/epoch and stale completion checks, fault/timeout handling. No driver activation.
+- Full seven native C11/UBSan self-tests passed; add keyboard mode self-test and regression build option for nine existing targets.
+- User verified nine NCS HEX outputs; actual transport adapters, secure pairing, hardware switching, runtime latency and PCBA validation remain pending.
+
+## v0.1.9
+- Record eight v0.1.8 user HEX outputs and matching ESB configuration.
+- Add independent dongle-bridge-dk app with combined ESB PRX and USB HID device-next, all-release-only report gating.
+- Add portable latest-only bridge queue, offline/epoch/timeout accounting and sequence filtering; new state tests passed native C11 and UBSan against equivalent RF codec.
+- Preserve old targets and product guards. USB enumeration requires authorized IDs; default receive-only mode. User verified all nine NCS HEX outputs and combined ESB/USB HID config; runtime, authenticated product pairing, physical keyboard and dongle remain pending.
+
+## v0.1.8
+- Record six v0.1.7 user HEX outputs and BLE HIDS/ZMS configuration.
+- Add standalone ESB PTX and PRX DK targets using 2 Mbps and bounded manual test windows; all-release reports only.
+- Add 32-byte frame codec, sequence tracking and portable self-test; native C11 and UBSan passed for new codec.
+- Add ACK/fail/retry/sequence-gap diagnostics; no measured PER or RF rate claims. Preserve all prior targets and hardware guards.
+- User verified eight NCS HEX outputs; physical RF validation pending. No product pairing, encryption, USB forwarding, or PCBA programming.
+
+## v0.1.7
+- Record five successful v0.1.6 HEX outputs and 1000/125 us DTS settings.
+- Add independent BLE HIDS DK lab and portable 8-byte report encoder with rollover and boot/report mode format. USB NKRO remains unchanged.
+- Add encoder self-test to existing host/keyboard test suite; new encoder native C11 and UBSan passed.
+- Add manual 60s advertising, L2 security, single-bond ZMS settings and manual DK button test. Product GPIO/radio guards unchanged.
+- User verified all six target HEX outputs and BLE config; pairing and host interoperability still pending. No product hardware activation or latency claims.
+
+## v0.1.6
+- Record v0.1.5 four user HEX builds and USB HS-enabled .config.
+- Add separate 125 us HS USB DK throughput lab with FS 1 ms fallback; preserve 1000 us manual USB lab.
+- Add two-buffer asynchronous refill and interval/callback/submit/error diagnostics using all-release reports only.
+- No automatic key presses or product GPIO/USB activation. Default VID/PID still blocks enumeration. Callback rate is not proof of bus throughput; user verified target builds, runtime remains pending.
+
+## v0.1.5
+- Record v0.1.4 user-side three HEX builds; ELF self-test strings are not runtime results.
+- Add 29-byte NKRO report protocol descriptor, encoder and one-byte LED output layout.
+- Add report-encoding tests to the existing keyboard and host suite; native C11 and UBSan passed for new report code against key-state ABI.
+- Add isolated USB device-next DK lab target, default enumeration blocked until authorized VID/PID is supplied. 1000 us endpoint interval, no 8 kHz claim.
+- Retain original three build targets, custom board guards and local Data_Sheet exclusion. User supplied all four NCS HEX builds and HS configuration; enumeration and hardware validation pending.
+
+## v0.1.4
+- Record successful v0.1.3 user host tests and three NCS builds.
+- Add configurable per-key timestamp debounce, logical keyboard usage bitmap mapping and simulated tests.
+- Keep physical GPIO and product mapping disabled; no HID transport or PCBA programming.
+- Native C11 filter tests and UBSan passed; user provided three NCS HEX builds and ELF strings; runtime validation pending.
+
+## v0.1.3
+- Record v0.1.2 user-side build evidence.
+- Add portable 17 x 8 logical matrix scanner with abstract I/O, two scan orientations, complete-frame publication and raw press/release differences.
+- Add shared host/keyboard simulated-I/O self-test and host test script.
+- Preserve custom BSP and safety guards; no GPIO activation, debounce or HID transport.
+- Ignore root Data_Sheet directory to prevent accidental uploads. No datasheet files added.
+- Host C tests and three NCS builds passed in user environment; hardware validation pending.
+
+## v0.1.2
+- Record v0.1.1 user-side custom and DK HEX build evidence.
+- Add shared boot diagnostics, FICR part/variant/package reads, reset flag reporting without clearing, configured clock summary and uptime.
+- Print candidate matrix inventory without touching GPIO or UICR; add compile-time custom board guard assertions.
+- Retain v3.4.3 SDK, existing BSP and build scripts; no USB/BLE/ESB or PCBA programming.
+- v0.1.2 DK and custom HEX builds verified by user; runtime diagnostics pending.
+
+## v0.1.1
+- Retain NCS v3.4.3 and the proven v0.1.0 DK smoke-test structure.
+- Add WSL build-only script with SDK tag verification and separate output folders.
+- Add provisional nRF54LM20A custom keyboard board (RTT, no product GPIO activation).
+- Document the 17 R / 8 S schematic matrix nets and review blockers.
+- Read version banners from VERSION.txt in both applications.
+- Preserve the Windows DK build path. No flash runner or automatic flashing.
+
+Validation status: pending user-side DK keyboard/dongle and custom keyboard build. No product hardware qualification; custom dongle BSP remains pending.

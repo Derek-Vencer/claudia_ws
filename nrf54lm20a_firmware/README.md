@@ -1,0 +1,50 @@
+# nRF54LM20A tri-mode keyboard
+
+Version: v0.2.5.3 (neutral nRF54LM20A naming; USB FS/HS enumeration lab; not product firmware).
+
+NCS baseline for compilation: v3.4.3. v0.2.5 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+
+## WSL (recommended for this project)
+
+Install the Nordic SDK and matching toolchain separately under ~/ncs. Keep the application repository in a separate workspace (recommended folder: nrf54lm20a_ws/nrf54lm20a_firmware). See [WSL setup](docs/WSL_SETUP.md).
+
+```bash
+nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell
+cd "$(git rev-parse --show-toplevel)/nrf54lm20a_firmware"
+bash scripts/build.sh all
+bash scripts/build.sh custom-keyboard
+```
+
+The first command builds both DK applications; the second build command exercises the provisional nRF54LM20A keyboard target. Outputs go to ~/nrf54lm20a_build. No SDK download, Git modification or flashing occurs in the build script.
+
+## Scope
+
+- [Naming migration v0.2.5.3](docs/NAMING_V0253.md): all tracked source, paths, logs, descriptors and build identifiers use neutral names. Existing remote URL and historical commits remain unchanged. All thirteen integrated native C11 and UBSan tests passed. Run `bash scripts/check_neutral_names.sh` and `bash scripts/test_matrix.sh` after switching branches.
+
+- Keyboard and dongle include read-only boot diagnostics and heartbeat. Both official DK targets are retained.
+- See [v0.1.2 bring-up diagnostics](docs/BRINGUP_V012.md) for validation evidence and hardware gates.
+- Custom keyboard target: nrf54lm20a_kbd/nrf54lm20a/cpuapp, RTT console, no active product GPIO pinmux.
+- [GPIO review](docs/GPIO_REVIEW.md), [board status](boards/README.md), [bring-up gates](docs/BRINGUP.md), [changelog](docs/CHANGELOG.md).
+- [Matrix core v0.1.3](docs/MATRIX_V013.md): host-tested logical scan and raw edge detection with simulated I/O only. Run `bash scripts/test_matrix.sh`.
+- [Debounce and key mapping v0.1.4](docs/MATRIX_V014.md): configurable logical filtering and keyboard usage bitmap with synthetic mapping only.
+- [USB HID v0.1.5](docs/USB_HID_V015.md): NKRO report encoder and isolated USB DK lab. `bash scripts/build.sh usb-dk` builds the lab app; enumeration requires authorized VID/PID. No product USB activation.
+- [USB rate lab v0.1.6](docs/USB_RATE_V016.md): `bash scripts/build.sh usb-dk-8k` builds a separate 125 us HS candidate; original `usb-dk` remains 1000 us. No enumeration without authorized IDs; callback rate is not bus-level validation.
+- [BLE HID v0.1.7](docs/BLE_HID_V017.md): `bash scripts/build.sh ble-dk` builds an independent manual advertising and 8-byte HIDS keyboard lab. Product BLE radio stays disabled.
+- [RF ESB v0.1.8](docs/RF_ESB_V018.md): `bash scripts/build.sh rf-ptx-dk` and `bash scripts/build.sh rf-prx-dk` build separate bounded 2 Mbps lab tests. No authenticated pairing or input forwarding.
+- [Dongle bridge v0.1.9](docs/DONGLE_BRIDGE_V019.md): `bash scripts/build.sh dongle-bridge-dk` adds combined ESB/USB all-release-only transport diagnostics. Real RF keys remain blocked until authenticated pairing and security review.
+- [Tri-mode manager v0.2.0](docs/TRIMODE_V020.md): portable single-route state machine and simulated START/SEND/STOP actions. No physical transport switching or GPIO activation. Run `bash scripts/test_matrix.sh` and `bash scripts/build.sh regression` for the host tests and nine build targets.
+- [RGB core v0.2.1](docs/RGB_CORE_V021.md): three logical LED banks, explicit color mapping, brightness and changed-bank detection. Logical core retained; actual product LED mapping remains pending.
+- [CHROMA register driver v0.2.1.1](docs/CHROMA_V0211.md): Rev.C register serialization, 8-bit PWM, current-limited lab initialization and mock bus tests. Correct U16 7-bit address 0x6F. Real I2C/SDB binding not activated.
+- [LCD core v0.2.2](docs/LCD_CORE_V022.md): portable status snapshots, dirty groups, bounded update scheduling and simulated completion handling. Display module host protocol and hardware adapter remain pending.
+- [Encoder and media core v0.2.3](docs/CONTROLS_V023.md): independent Gray-code decoder and ordered consumer press/release actions. Product mapping, GPIO, actual consumer descriptors and transport integration remain pending.
+- [Power policy v0.2.4](docs/POWER_POLICY_V024.md): configurable idle/brightness policy, sleep veto and qualified critical battery request. No power control or voltage thresholds; wireless power hardware and sleep supervisor remain pending.
+- [DFU policy v0.2.5](docs/DFU_POLICY_V025.md): authenticated-manifest admission contract, staged-write accounting, test-boot and trial decision logic. Simulated outcomes only; no crypto, MCUboot activation or update transport. Reference SDK layout reviewed without modifying partitions.
+- [Custom USB enumeration lab v0.2.5.1](docs/CUSTOM_USB_ENUM_V0251.md): isolated `bash scripts/build.sh custom-usb-enum` target, FS only, RTT and release-only HID. Default compile-only image cannot enumerate; enable requires reviewed hardware, authorized IDs and power allocation. The original custom keyboard remains USB-disabled. User verified physical FS enumeration with explicit lab parameters in v0.2.5.1.
+- [Custom USB HS v0.2.5.2](docs/CUSTOM_USB_HS_V0252.md): fix device class to 00/00/00, keep one HID interface; separate `custom-usb-hs` target with HS/FS configurations and 1000 us polling interval. User verified both enabled FS and HS HEX builds; corrected FS/HS bench enumeration still pending.
+- Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, verified bootloader/update transport and custom dongle remain to be implemented.
+- Raw schematics and restricted vendor datasheets are not committed.
+- **Do not flash DK or provisional custom images onto nRF54LM20A PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.
+
+Windows users can still use the existing [Windows setup](docs/WINDOWS_SETUP.md) and DK-only script. If installing a separate SDK workspace through SDK Manager, invoke west from that workspace with the absolute application path instead of running west init inside this repository.
+
+Official board porting reference: https://docs.zephyrproject.org/latest/hardware/porting/board_porting.html
