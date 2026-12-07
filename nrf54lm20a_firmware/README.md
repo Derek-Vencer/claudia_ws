@@ -1,6 +1,6 @@
 # nRF54LM20A tri-mode keyboard
 
-Version: v0.2.5.6 (unified Zephyr USB log backend and host module filters; not product firmware).
+Version: v0.2.5.6.1 (kernel log flood hotfix; not product firmware).
 
 NCS baseline for compilation: v3.4.3. v0.2.5 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
@@ -43,6 +43,7 @@ The first command builds both DK applications; the second build command exercise
 - [Custom USB HS v0.2.5.2](docs/CUSTOM_USB_HS_V0252.md): fix device class to 00/00/00, keep one HID interface; separate `custom-usb-hs` target with HS/FS configurations and 1000 us polling interval. User verified v0.2.5.3 FS/HS builds and physical HS enumeration with corrected descriptors.
 - [USB debug console v0.2.5.4](docs/USB_DEBUG_V0254.md): separate read-only 64-byte vendor HID text channel and Python host console, enabled by `custom-usb-debug`; user verified physical HS dual-interface enumeration and live Windows debug text reception.
 - [Matrix GPIO diagnostic v0.2.5.5](docs/MATRIX_GPIO_V0255.md): isolated custom-matrix-debug target, explicit GPIO enable after board review, R2..16/S0..7 raw coordinates and readback checks. R0/R1 excluded; all fourteen native tests passed; user verified five physical coordinates and 56 raw edges.
+- [Kernel log flood hotfix v0.2.5.6.1](docs/USB_LOG_HOTFIX_V02561.md): user capture showed 349 kernel DBG records and no other modules; compile kernel at INFO while retaining other module settings, RTT and console v0.6. Target and wire format unchanged; board retest pending.
 - [Unified USB logging v0.2.5.6](docs/USB_LOG_V0256.md): deferred Zephyr backend plus printk, bounded framed records and Python HID Console v0.6 module filters. Run `bash scripts/test_debug.sh` alongside the matrix suite; use existing custom-matrix-debug target. No GPIO, scan timing or keyboard report changes.
 - Full physical matrix qualification, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, verified bootloader/update transport and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.

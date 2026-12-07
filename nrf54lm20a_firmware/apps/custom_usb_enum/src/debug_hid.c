@@ -26,6 +26,11 @@ LOG_MODULE_REGISTER(nrf54lm20a_debug, LOG_LEVEL_DBG);
 BUILD_ASSERT(IS_ENABLED(CONFIG_LOG_MODE_DEFERRED));
 BUILD_ASSERT(IS_ENABLED(CONFIG_LOG_PRINTK));
 BUILD_ASSERT(!IS_ENABLED(CONFIG_LOG_BLOCK_IN_THREAD));
+/* Avoid kernel scheduler/mutex logging feedback before core allocation. */
+BUILD_ASSERT(CONFIG_KERNEL_LOG_LEVEL == LOG_LEVEL_INF,
+             "USB debug lab requires kernel INFO (no OS DBG flood)");
+BUILD_ASSERT(CONFIG_LOG_OVERRIDE_LEVEL == 0,
+             "Do not globally override module log levels in USB debug lab");
 BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_debug), in_report_size) == NRF54LM20A_DEBUG_REPORT);
 BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_debug), in_polling_period_us) == 4000);
 static const struct device *const debug_dev = DEVICE_DT_GET(DT_NODELABEL(hid_debug));
@@ -155,7 +160,7 @@ int nrf54lm20a_usb_debug_register(void)
 {
     if (!device_is_ready(debug_dev)) return -ENODEV;
     int rc = hid_device_register(debug_dev, descriptor, sizeof(descriptor), &debug_ops);
-    if (!rc) LOG_INF("Vendor HID debug interface registered");
+    if (!rc) LOG_INF("Vendor HID registered; kernel log level=%d", CONFIG_KERNEL_LOG_LEVEL);
     return rc;
 }
 static void discard_pending(void)

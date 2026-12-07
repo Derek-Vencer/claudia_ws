@@ -37,3 +37,7 @@ Use already reviewed board test conditions and preserve v0.2.5.5 recovery image.
 ## Verification performed
 
 Portable encoder test (all lengths 1..1024, flags, bounds, padding, sequence wrap) passed strict native C11 and UBSan. Python self-test for legacy/framed decoding, malformed packets, gaps, truncation, filter rules; syntax check passed. Actual C-generated 19-packet 1024-byte record with sequence rollover decoded correctly in Python. Tk smoke test under Xvfb with mock HID enumeration verified module tree and filter presets. Tested source blobs matched the staged Git tree. New Zephyr backend API/config reviewed against NCS v3.4.3 source (log_backend.h, log_output.h, log_output.c, log_core.c, Kconfig.processing/filtering and RTT Kconfig). Actual NCS compilation and Windows USB runtime were not available to assistant; pending user test. No change to production key reports, scan GPIO or USB descriptors except release number.
+
+## Physical follow-up
+
+The user verified actual native Zephyr records but reported that kernel `os` DBG messages filled the capture and displaced all other modules. See [v0.2.5.6.1 hotfix](USB_LOG_HOTFIX_V02561.md) for analysis, targeted source-level fix and acceptance plan. Original configuration is historical and should not be copied into the new lab.

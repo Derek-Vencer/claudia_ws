@@ -1,10 +1,15 @@
 # Changelog
 
+## v0.2.5.6.1
+- Record user physical v0.2.5.6 native Zephyr log reception and flood: all 349 captured lines are os DBG (260 scheduler locks, 31 unlocks, 57 mutex unlocks, 1 mutex lock).
+- Set CONFIG_KERNEL_LOG_LEVEL_INF=y in the USB debug overlay to suppress kernel DBG at its source for both USB and RTT; keep INFO/WRN/ERR and other modules' prior levels. Add compile assertions preventing kernel DBG/global override in this lab.
+- Preserve HID framing, descriptors (bcdDevice 0256), matrix scan and Python console v0.6. Actual NCS rebuild and physical mixed-module reception pending. No measured queue overflow count was supplied.
+
 ## v0.2.5.6
 - Record physical v0.2.5.5 raw matrix scan: five observed coordinates, 56 edges/28 pairs, all-released snapshot and no reported scan/queue errors. Roughly 90 Hz observed; not a latency result.
 - Unified deferred Zephyr log backend forwards enabled LOG_DBG/INF/WRN/ERR, hexdumps and printk to independent USB debug HID; keep nonblocking RTT fallback, retain explicit USB-stack levels to avoid transport feedback, remove mirrored duplicates.
 - 64-byte framed HID v1 with bounded 1024-byte records, packet sequence and truncation/loss diagnostics. Preserve two USB interfaces and endpoint intervals. Python console v0.6 supports old text and new framed reports, dynamic module filters, default suppression of status chatter, warning override, bounded history and save-all/visible.
-- Portable wire C11 and UBSan tests, Python decoder/filter tests, C-to-Python interoperability and mocked Tk filter-preset smoke test passed. Actual NCS build, Windows HID and physical new backend verification pending. No electrical or matrix scan changes.
+- Portable wire C11 and UBSan tests, Python decoder/filter tests, C-to-Python interoperability and mocked Tk filter-preset smoke test passed. User verified native Zephyr log reception over USB, but flood prevented observation of other modules; see v0.2.5.6.1. Mixed-module acceptance remains pending. No electrical or matrix scan changes.
 
 ## v0.2.5.5
 - Record physical v0.2.5.4 dual-interface HS enumeration and successful Python console reception (three status groups, no reported debug drops/rejects).
