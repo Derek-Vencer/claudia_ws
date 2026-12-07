@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.1.9 (RF-to-USB all-release dongle bridge DK lab; not product firmware).
+Version: v0.2.0 (tri-mode management core, simulated actions only; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.1.8 all eight DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.1.9 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -30,7 +30,8 @@ The first command builds both DK applications; the second build command exercise
 - [BLE HID v0.1.7](docs/BLE_HID_V017.md): `bash scripts/build.sh ble-dk` builds an independent manual advertising and 8-byte HIDS keyboard lab. Product BLE radio stays disabled.
 - [RF ESB v0.1.8](docs/RF_ESB_V018.md): `bash scripts/build.sh rf-ptx-dk` and `bash scripts/build.sh rf-prx-dk` build separate bounded 2 Mbps lab tests. No authenticated pairing or input forwarding.
 - [Dongle bridge v0.1.9](docs/DONGLE_BRIDGE_V019.md): `bash scripts/build.sh dongle-bridge-dk` adds combined ESB/USB all-release-only transport diagnostics. Real RF keys remain blocked until authenticated pairing and security review.
-- Physical matrix scan, actual US key mapping, product USB/BLE/RF integration, RGB, LCD, DFU and custom dongle remain to be implemented.
+- [Tri-mode manager v0.2.0](docs/TRIMODE_V020.md): portable single-route state machine and simulated START/SEND/STOP actions. No physical transport switching or GPIO activation. Run `bash scripts/test_matrix.sh` and `bash scripts/build.sh regression` for the seven host tests and nine build targets.
+- Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, RGB, LCD, DFU and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.
 

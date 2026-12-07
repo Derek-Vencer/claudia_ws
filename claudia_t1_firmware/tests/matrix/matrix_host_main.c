@@ -4,6 +4,7 @@
 #include "ble_report.h"
 #include "rf_frame.h"
 #include "rf_bridge.h"
+#include "mode_manager.h"
 #include <stdio.h>
 int main(void)
 {
@@ -25,5 +26,8 @@ int main(void)
     rc = claudia_bridge_selftest();
     if (rc) { fprintf(stderr, "[BRIDGE_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[BRIDGE_SELFTEST] PASS (release-only queue)");
+    rc = claudia_mode_selftest();
+    if (rc) { fprintf(stderr, "[MODE_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[MODE_SELFTEST] PASS (simulated transport actions only)");
     return 0;
 }

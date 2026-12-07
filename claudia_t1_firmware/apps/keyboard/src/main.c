@@ -7,6 +7,7 @@
 #include "hid_report.h"
 #include "ble_report.h"
 #include "rf_frame.h"
+#include "mode_manager.h"
 
 int main(void)
 {
@@ -36,6 +37,9 @@ int main(void)
     rc = claudia_rf_selftest();
     if (rc) { printk("[RF_FRAME_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[RF_FRAME_SELFTEST] PASS (codec and sequence only)\n");
+    rc = claudia_mode_selftest();
+    if (rc) { printk("[MODE_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[MODE_SELFTEST] PASS (simulated transport actions only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");

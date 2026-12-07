@@ -1,10 +1,17 @@
 # Changelog
 
+## v0.2.0
+- Record nine v0.1.9 user HEX outputs and combined ESB/USB HID compile configuration.
+- Add simulated tri-mode manager with explicit OFF/USB/BLE/RF requests, serialized start/send/stop actions and existing report encoders.
+- Add initial and old-mode release, release-to-arm, session/epoch and stale completion checks, fault/timeout handling. No driver activation.
+- Full seven native C11/UBSan self-tests passed; add keyboard mode self-test and regression build option for nine existing targets.
+- NCS builds and actual transport adapters, secure pairing, hardware switching, runtime latency and PCBA validation remain pending.
+
 ## v0.1.9
 - Record eight v0.1.8 user HEX outputs and matching ESB configuration.
 - Add independent dongle-bridge-dk app with combined ESB PRX and USB HID device-next, all-release-only report gating.
 - Add portable latest-only bridge queue, offline/epoch/timeout accounting and sequence filtering; new state tests passed native C11 and UBSan against equivalent RF codec.
-- Preserve old targets and product guards. USB enumeration requires authorized IDs; default receive-only mode. Combined SDK compile/runtime, authenticated product pairing, physical keyboard and dongle remain pending.
+- Preserve old targets and product guards. USB enumeration requires authorized IDs; default receive-only mode. User verified all nine NCS HEX outputs and combined ESB/USB HID config; runtime, authenticated product pairing, physical keyboard and dongle remain pending.
 
 ## v0.1.8
 - Record six v0.1.7 user HEX outputs and BLE HIDS/ZMS configuration.
