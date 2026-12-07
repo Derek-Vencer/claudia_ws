@@ -1,17 +1,13 @@
-/* Claudia T1 build-only bring-up test; not product firmware. */
+/* Compile-only bring-up diagnostics. No product GPIO activation. */
 #include <zephyr/kernel.h>
-#include <zephyr/sys/printk.h>
+#include "bringup.h"
 
 int main(void)
 {
-#if defined(CONFIG_BOARD_CLAUDIA_T1)
-    printk("Claudia T1 dongle v" CLAUDIA_FW_VERSION " - custom BSP compile test (RTT)\n");
-#else
-    printk("Claudia T1 dongle v" CLAUDIA_FW_VERSION " - DK smoke test\n");
-#endif
+    claudia_bringup_report("dongle");
     while (1) {
         k_sleep(K_SECONDS(5));
-        printk("dongle heartbeat\n");
+        claudia_bringup_heartbeat("dongle");
     }
     return 0;
 }

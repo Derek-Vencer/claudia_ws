@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.1.1 (SDK bring-up and provisional BSP; not product firmware).
+Version: v0.1.2 (read-only bring-up diagnostics; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.1.0 DK keyboard build passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.1.1 DK keyboard/dongle and custom keyboard HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -19,7 +19,8 @@ The first command builds both DK applications; the second build command exercise
 
 ## Scope
 
-- Keyboard and dongle remain heartbeat smoke tests. Both official DK targets are retained.
+- Keyboard and dongle include read-only boot diagnostics and heartbeat. Both official DK targets are retained.
+- See [v0.1.2 bring-up diagnostics](docs/BRINGUP_V012.md) for validation evidence and hardware gates.
 - Custom keyboard target: claudia_t1/nrf54lm20a/cpuapp, RTT console, no active product GPIO pinmux.
 - [GPIO review](docs/GPIO_REVIEW.md), [board status](boards/README.md), [bring-up gates](docs/BRINGUP.md), [changelog](docs/CHANGELOG.md).
 - Matrix scan, USB HID, BLE HID, RF ESB, RGB, LCD, DFU and custom dongle remain to be implemented.
