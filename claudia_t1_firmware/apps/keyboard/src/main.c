@@ -13,6 +13,7 @@
 #include "lcd_sync.h"
 #include "controls.h"
 #include "power_policy.h"
+#include "dfu_policy.h"
 
 int main(void)
 {
@@ -60,6 +61,9 @@ int main(void)
     rc = claudia_power_selftest();
     if (rc) { printk("[POWER_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[POWER_SELFTEST] PASS (synthetic policy only)\n");
+    rc = claudia_dfu_selftest();
+    if (rc) { printk("[DFU_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[DFU_SELFTEST] PASS (simulated policy only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");

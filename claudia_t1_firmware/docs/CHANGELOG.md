@@ -1,9 +1,15 @@
 # Changelog
 
+## v0.2.5
+- Record nine v0.2.4 user HEX builds and power version/checksum evidence.
+- Add transport-neutral DFU staging/activation policy, authenticated-manifest admission contract, size/offset/version checks, chunk tokens, safe abort/recovery states and trial-boot eligibility.
+- New standalone C11 and UBSan tests passed; integrate DFU self-test into host/keyboard suite. Full thirteen-test integration and nine NCS builds pending.
+- Review NCS v3.4.3 MCUboot reference layout/API without changing partitions or enabling bootloader, cryptography, NVM writes, actual OTA or reboot. Preserve prior targets and hardware guards.
+
 ## v0.2.4
 - Record nine v0.2.3 user HEX builds and controls version/checksum evidence.
 - Add portable configurable power policy with qualified source/battery class, active/dim/sleep-candidate/shutdown-request decisions, idle timers, auxiliary brightness caps and sleep veto reasons.
-- New standalone C11 and UBSan tests passed; integrate power self-test into host/keyboard suite. Full twelve-test integration and nine NCS builds pending.
+- New standalone C11 and UBSan tests passed; integrate power self-test into host/keyboard suite. User verified nine NCS HEX outputs; full twelve-test host integration and runtime validation pending.
 - No voltage/charge thresholds, real ADC, PM entry, power switching or PCBA programming. Preserve prior nine targets and board guards.
 
 ## v0.2.3

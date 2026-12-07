@@ -1,8 +1,8 @@
 # Claudia T1 - nRF54LM20A tri-mode keyboard
 
-Version: v0.2.4 (power management policy core; not product firmware).
+Version: v0.2.5 (DFU staging and trial-boot policy; not product firmware).
 
-NCS baseline for compilation: v3.4.3. v0.2.3 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
+NCS baseline for compilation: v3.4.3. v0.2.4 all nine DK/custom HEX builds passed in the user's WSL environment. Silicon revision compatibility, dongle SoC and actual product hardware remain unqualified.
 
 ## WSL (recommended for this project)
 
@@ -36,7 +36,8 @@ The first command builds both DK applications; the second build command exercise
 - [LCD core v0.2.2](docs/LCD_CORE_V022.md): portable status snapshots, dirty groups, bounded update scheduling and simulated completion handling. Display module host protocol and hardware adapter remain pending.
 - [Encoder and media core v0.2.3](docs/CONTROLS_V023.md): independent Gray-code decoder and ordered consumer press/release actions. Product mapping, GPIO, actual consumer descriptors and transport integration remain pending.
 - [Power policy v0.2.4](docs/POWER_POLICY_V024.md): configurable idle/brightness policy, sleep veto and qualified critical battery request. No power control or voltage thresholds; wireless power hardware and sleep supervisor remain pending.
-- Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, DFU and custom dongle remain to be implemented.
+- [DFU policy v0.2.5](docs/DFU_POLICY_V025.md): authenticated-manifest admission contract, staged-write accounting, test-boot and trial decision logic. Simulated outcomes only; no crypto, MCUboot activation or update transport. Reference SDK layout reviewed without modifying partitions.
+- Physical matrix scan, actual US key mapping, product USB/BLE/RF adapters and authenticated RF pairing, CHROMA board bus adapter, LCD hardware adapter, physical encoder/media input, battery/PM hardware adapter, verified bootloader/update transport and custom dongle remain to be implemented.
 - Raw schematics and restricted vendor datasheets are not committed.
 - **Do not flash DK or provisional custom images onto Claudia PCBA.** Custom board, silicon revision, power, debug wiring and memory map require verification.
 

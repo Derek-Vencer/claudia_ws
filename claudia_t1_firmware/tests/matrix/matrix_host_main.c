@@ -10,6 +10,7 @@
 #include "lcd_sync.h"
 #include "controls.h"
 #include "power_policy.h"
+#include "dfu_policy.h"
 #include <stdio.h>
 int main(void)
 {
@@ -49,5 +50,8 @@ int main(void)
     rc = claudia_power_selftest();
     if (rc) { fprintf(stderr, "[POWER_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[POWER_SELFTEST] PASS (synthetic policy only)");
+    rc = claudia_dfu_selftest();
+    if (rc) { fprintf(stderr, "[DFU_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[DFU_SELFTEST] PASS (simulated policy only)");
     return 0;
 }
