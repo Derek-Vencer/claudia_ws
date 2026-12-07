@@ -1,0 +1,127 @@
+#include "profile_keymap.h"
+#include <errno.h>
+#include <string.h>
+static int consumer_bit(km_action a)
+{
+    switch (a) {
+    case KM_CONSUMER(0xb5): return 0;
+    case KM_CONSUMER(0xb6): return 1;
+    case KM_CONSUMER(0xcd): return 2;
+    case KM_CONSUMER(0xe2): return 3;
+    case KM_CONSUMER(0xe9): return 4;
+    case KM_CONSUMER(0xea): return 5;
+    default: return -1;
+    }
+}
+static bool valid(km_action a)
+{
+    return a == KM_NONE || a == KM_TRANSPARENT || (a >= 4 && a <= 0xe7) ||
+           consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
+           a == KM_PROFILE_NEXT || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
+}
+int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, unsigned int r, km_action a)
+{
+    if (!k || p >= KM_PROFILES || l >= KM_LAYERS || s >= NRF54LM20A_MATRIX_S ||
+        r >= NRF54LM20A_MATRIX_R || !valid(a) || (l == 0 && a == KM_TRANSPARENT))
+        return -EINVAL;
+    k->map[p][l][s][r] = a;
+    return 0;
+}
+int km_init(struct km_state *k, const km_layers defaults)
+{
+    if (!k || !defaults) return -EINVAL;
+    memset(k, 0, sizeof(*k));
+    for (unsigned int p=0;p<KM_PROFILES;++p)
+        for (unsigned int l=0;l<KM_LAYERS;++l)
+            for (unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+                for (unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)
+                    if(km_set(k,p,l,s,r,defaults[l][s][r]))return -EINVAL;
+    k->layers=1;
+    return 0;
+}
+int km_init_profiles(struct km_state *k,const km_layers defaults[KM_PROFILES])
+{
+    if(!k||!defaults)return -EINVAL;
+    memset(k,0,sizeof(*k));
+    for(unsigned int p=0;p<KM_PROFILES;++p)
+        for(unsigned int l=0;l<KM_LAYERS;++l)
+            for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+                for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)
+                    if(km_set(k,p,l,s,r,defaults[p][l][s][r]))return -EINVAL;
+    k->layers=1;
+    return 0;
+}
+void km_reset(struct km_state *k)
+{
+    memset(k->held,0,sizeof(k->held));
+    memset(&k->previous,0,sizeof(k->previous));
+    k->layers=1;
+}
+static km_action resolve(const struct km_state *k,unsigned int s,unsigned int r)
+{
+    for(int l=(int)KM_LAYERS-1;l>=0;--l){
+        if(!(k->layers&(1u<<l)))continue;
+        km_action a=k->map[k->profile][l][s][r];
+        if(a!=KM_TRANSPARENT)return a;
+    }
+    return KM_NONE;
+}
+static void layers(struct km_state *k)
+{
+    k->layers=1;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+        for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
+            km_action a=k->held[s][r];
+            if(a==KM_LAYER(1)||a==KM_LAYER(2))k->layers|=(uint8_t)(1u<<(a&3u));
+        }
+}
+int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
+              struct km_output *out,km_edge_fn emit)
+{
+    if(!k||!frame||!out||k->profile>=KM_PROFILES)return -EINVAL;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+        if(frame->s[s]&~NRF54LM20A_MATRIX_R_MASK)return -ERANGE;
+    struct nrf54lm20a_matrix_frame pending;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
+        uint32_t gone=k->previous.s[s]&~frame->s[s];
+        pending.s[s]=frame->s[s]&~k->previous.s[s];
+        for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(gone&(UINT32_C(1)<<r)){
+            if(emit)emit(r,s,false,k->held[s][r],k->profile,k->layers);
+            k->held[s][r]=KM_NONE;
+        }
+    }
+    layers(k);
+    /* Controls first. Release uses latched action even across profile changes. */
+    bool changed;
+    do {
+        changed=false;
+        for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+            for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
+                uint32_t bit=UINT32_C(1)<<r;
+                if(!(pending.s[s]&bit))continue;
+                km_action a=resolve(k,s,r);
+                if(a!=KM_LAYER(1)&&a!=KM_LAYER(2)&&a!=KM_PROFILE_NEXT)continue;
+                pending.s[s]&=~bit;
+                k->held[s][r]=a;
+                if(a==KM_PROFILE_NEXT)k->profile=(uint8_t)((k->profile+1u)%KM_PROFILES);
+                layers(k);
+                if(emit)emit(r,s,true,a,k->profile,k->layers);
+                changed=true;
+            }
+    }while(changed);
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+        for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(pending.s[s]&(UINT32_C(1)<<r)){
+            km_action a=resolve(k,s,r);k->held[s][r]=a;
+            if(emit)emit(r,s,true,a,k->profile,k->layers);
+        }
+    memset(out,0,sizeof(*out));
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+        for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
+            km_action a=k->held[s][r];
+            if(a>=4&&a<=0xe7)out->keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
+            int b=consumer_bit(a);
+            if(b>=0)out->media|=(uint8_t)(1u<<b);
+        }
+    k->previous=*frame;
+    return 0;
+}

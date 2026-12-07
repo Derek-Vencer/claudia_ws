@@ -1,5 +1,4 @@
-/* Provisional custom-board USB / matrix diagnostic lab. No nonzero
- * keyboard reports. Do not use on an unqualified board. */
+/* Nonzero keyboard reports only in explicitly enabled keymap lab. */
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -12,6 +11,12 @@
 #include <zephyr/usb/class/usbd_hid.h>
 #include "hid_report.h"
 #include "debug_hid.h"
+#if NRF54LM20A_KEYMAP_HID
+#include "keymap_hid_lab.h"
+#define LAB_REPORT_SIZE KM_KBD_REPORT_SIZE
+#else
+#define LAB_REPORT_SIZE NRF54LM20A_NKRO_SIZE
+#endif
 #if NRF54LM20A_MATRIX_GPIO
 #include "matrix_probe.h"
 #include "matrix_gpio_lab.h"
@@ -53,14 +58,16 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED));
 BUILD_ASSERT(IS_ENABLED(CONFIG_USBD_MAX_SPEED_FULL));
 #endif
 BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_dev_0), in_polling_period_us) == 1000u);
-BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_dev_0), in_report_size) == NRF54LM20A_NKRO_SIZE);
+BUILD_ASSERT(DT_PROP(DT_NODELABEL(hid_dev_0), in_report_size) == LAB_REPORT_SIZE);
 
 static volatile unsigned int lab_enable = NRF54LM20A_USB_TEST_ENABLE;
 USBD_DEVICE_DEFINE(enum_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
                    NRF54LM20A_USB_VID, NRF54LM20A_USB_PID);
 USBD_DESC_LANG_DEFINE(enum_lang);
 USBD_DESC_MANUFACTURER_DEFINE(enum_mfr, "nRF54LM20A Lab");
-#if NRF54LM20A_MATRIX_GPIO
+#if NRF54LM20A_KEYMAP_HID
+USBD_DESC_PRODUCT_DEFINE(enum_product, "nRF54LM20A USB Keymap Lab");
+#elif NRF54LM20A_MATRIX_GPIO
 USBD_DESC_PRODUCT_DEFINE(enum_product, "nRF54LM20A USB Matrix Lab");
 #elif NRF54LM20A_USB_DEBUG
 USBD_DESC_PRODUCT_DEFINE(enum_product, "nRF54LM20A USB Debug Lab");
@@ -90,10 +97,13 @@ BUILD_ASSERT(DT_SAME_NODE(DT_INST(1, zephyr_hid_device), DT_NODELABEL(hid_dev_0)
 BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(zephyr_hid_device) == 1);
 #define KBD_CLASS "hid_0"
 #endif
-UDC_STATIC_BUF_DEFINE(release_report, NRF54LM20A_NKRO_SIZE);
+UDC_STATIC_BUF_DEFINE(release_report, LAB_REPORT_SIZE);
 
 static atomic_t vbus_events, reset_events, configuration, enabled, ready;
 static atomic_t epoch, busy, fault, leds, idle_ms, submitted, completed, rejected;
+#if NRF54LM20A_KEYMAP_HID
+static atomic_t media_idle_ms;
+#endif
 
 static void iface_ready(const struct device *dev, bool active)
 {
@@ -101,6 +111,9 @@ static void iface_ready(const struct device *dev, bool active)
     atomic_set(&ready, active);
     atomic_clear(&leds);
     atomic_clear(&idle_ms);
+#if NRF54LM20A_KEYMAP_HID
+    atomic_clear(&media_idle_ms);
+#endif
     atomic_inc(&epoch);
     printk("[USB] HID interface ready=%d\n", (int)active);
     /* Leave any outstanding buffer owned until its callback. */
@@ -118,6 +131,12 @@ static int get_report(const struct device *dev, uint8_t type, uint8_t id,
                       uint16_t len, uint8_t *const buf)
 {
     ARG_UNUSED(dev);
+#if NRF54LM20A_KEYMAP_HID
+    if (!buf) return -ENOTSUP;
+    if(type==HID_REPORT_TYPE_INPUT)return km_lab_get(id,len,buf);
+    if(type==HID_REPORT_TYPE_OUTPUT && id==1 && len>=2){buf[0]=1;buf[1]=(uint8_t)atomic_get(&leds);return 2;}
+    return -ENOTSUP;
+#else
     if (id || !buf) return -ENOTSUP;
     if (type == HID_REPORT_TYPE_INPUT) {
         unsigned int n = MIN(len, NRF54LM20A_NKRO_SIZE);
@@ -129,12 +148,19 @@ static int get_report(const struct device *dev, uint8_t type, uint8_t id,
         return 1;
     }
     return -ENOTSUP;
+#endif
 }
 static int set_report(const struct device *dev, uint8_t type, uint8_t id,
                       uint16_t len, const uint8_t *const buf)
 {
     ARG_UNUSED(dev);
+#if NRF54LM20A_KEYMAP_HID
+    if(type!=HID_REPORT_TYPE_OUTPUT || id!=1 || !buf)return -ENOTSUP;
+    if(len==2 && buf[0]==1){++buf;--len;}
+    if(len!=1)return -ENOTSUP;
+#else
     if (type != HID_REPORT_TYPE_OUTPUT || id || len != 1 || !buf) return -ENOTSUP;
+#endif
     atomic_set(&leds, buf[0] & NRF54LM20A_LED_MASK);
     nrf54lm20a_usb_debug_printf("[HID] LED mask=0x%02x", (unsigned int)(buf[0] & NRF54LM20A_LED_MASK));
     return 0;
@@ -142,7 +168,12 @@ static int set_report(const struct device *dev, uint8_t type, uint8_t id,
 static void set_idle(const struct device *dev, uint8_t id, uint32_t ms)
 {
     ARG_UNUSED(dev);
+#if NRF54LM20A_KEYMAP_HID
+    if(!id || id==1)atomic_set(&idle_ms,(atomic_val_t)ms);
+    if(!id || id==2)atomic_set(&media_idle_ms,(atomic_val_t)ms);
+#else
     if (!id) atomic_set(&idle_ms, (atomic_val_t)ms);
+#endif
 }
 static const struct hid_device_ops ops = {
     .iface_ready = iface_ready, .get_report = get_report,
@@ -188,6 +219,9 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
                usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
         break;
     case USBD_MSG_SUSPEND:
+#if NRF54LM20A_KEYMAP_HID
+        atomic_inc(&epoch);
+#endif
         printk("[USB] SUSPEND\n");
         break;
     case USBD_MSG_RESUME:
@@ -216,8 +250,12 @@ static int usb_start(void)
     printk("[USB] UDC ready=%d HID ready=%d\n",
            (int)device_is_ready(udc_dev), (int)device_is_ready(hid_dev));
     if (!device_is_ready(udc_dev) || !device_is_ready(hid_dev)) return -ENODEV;
+#if NRF54LM20A_KEYMAP_HID
+    CHECK_STEP(hid_device_register(hid_dev, km_hid_descriptor, km_hid_descriptor_size, &ops));
+#else
     CHECK_STEP(hid_device_register(hid_dev, nrf54lm20a_nkro_descriptor,
                                   nrf54lm20a_nkro_descriptor_size, &ops));
+#endif
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(nrf54lm20a_usb_debug_register());
     nrf54lm20a_usb_debug_printf("[INIT] keyboard + debug HID registered");
@@ -229,7 +267,7 @@ static int usb_start(void)
      * This lab exposes independent HID interface(s), with no IAD.
      * Class is defined by the interface descriptor, not the device. */
     CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
-    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0258));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0259));
 #if NRF54LM20A_USB_ENUM_HS
     if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
         printk("[USB] HS requested but controller lacks HS capability\n");
@@ -247,7 +285,7 @@ static int usb_start(void)
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(usbd_register_class(&enum_usbd, DEBUG_CLASS, USBD_SPEED_FS, 1));
 #endif
-    printk("[USB] class=00/00/00 bcdDevice=0258 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
+    printk("[USB] class=00/00/00 bcdDevice=0259 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));
@@ -259,7 +297,7 @@ static int usb_start(void)
 int main(void)
 {
     printk("\nnRF54LM20A custom USB enumeration lab v" NRF54LM20A_FW_VERSION "\n");
-    printk("[BOOT] board=%s soc=%s; RTT; %s; no key input\n",
+    printk("[BOOT] board=%s soc=%s; RTT; %s\n",
            CONFIG_BOARD_TARGET, CONFIG_SOC,
            NRF54LM20A_USB_ENUM_HS ? "HS-enabled, FS fallback" : "FS-only");
     nrf54lm20a_usb_debug_printf("[BOOT] nRF54LM20A v" NRF54LM20A_FW_VERSION);
@@ -276,7 +314,12 @@ int main(void)
     if (rc) { printk("[CONTROLS_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[CONTROLS_SELFTEST] PASS (synthetic encoder and media only)\n");
 #endif
-    memset(release_report, 0, NRF54LM20A_NKRO_SIZE);
+#if NRF54LM20A_KEYMAP_HID
+    rc=km_lab_init();
+    if(rc){printk("[KEYMAP] init failed=%d\n",rc);return rc;}
+    printk("[PROFILE_KEYMAP_SELFTEST] PASS; 3 profiles x 3 layers\n");
+#endif
+    memset(release_report, 0, LAB_REPORT_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {
         printk("[USB] BLOCKED: enable, authorized VID/PID and reviewed power required\n");
         return 0;
@@ -288,8 +331,13 @@ int main(void)
     if (rc) { printk("[USB] init failed=%d\n", rc); return rc; }
     nrf54lm20a_usb_debug_printf("[INIT] USB stack initialized");
     atomic_val_t seen = -1;
+#if NRF54LM20A_KEYMAP_HID
+    int64_t last_k=0,last_m=0;
+#else
     bool initial = true;
-    int64_t last_ms = 0, next_log = k_uptime_get() + 2000;
+    int64_t last_ms = 0;
+#endif
+    int64_t next_log = k_uptime_get() + 2000;
     for (;;) {
         atomic_val_t current = atomic_get(&epoch);
         int64_t now = k_uptime_get();
@@ -301,8 +349,32 @@ int main(void)
             nrf54lm20a_matrix_gpio_service(false, now);
 #endif
             seen = current;
+#if NRF54LM20A_KEYMAP_HID
+            km_lab_reset();last_k=last_m=now;
+#else
             initial = true;
+#endif
         }
+#if NRF54LM20A_KEYMAP_HID
+        if(atomic_get(&enabled)&&atomic_get(&ready)&&atomic_get(&configuration)&&
+           !atomic_get(&fault)&&!usbd_is_suspended(&enum_usbd)&&atomic_cas(&busy,0,1)){
+            atomic_val_t ki=atomic_get(&idle_ms),mi=atomic_get(&media_idle_ms);
+            unsigned int n=km_lab_peek(release_report);
+            if(!n && ki>0 && now-last_k>=ki){km_lab_idle(1);n=km_lab_peek(release_report);}
+            if(!n && mi>0 && now-last_m>=mi){km_lab_idle(2);n=km_lab_peek(release_report);}
+            if(!n||atomic_get(&epoch)!=current||!atomic_get(&ready)){
+                atomic_clear(&busy);
+            }else{
+                unsigned int id=release_report[0];
+                rc=hid_device_submit_report(hid_dev,n,release_report);
+                if(rc){atomic_clear(&busy);atomic_inc(&rejected);}
+                else{
+                    atomic_inc(&submitted);km_lab_sent();
+                    if(id==1)last_k=now;else last_m=now;
+                }
+            }
+        }
+#else
         atomic_val_t idle = atomic_get(&idle_ms);
         if (atomic_get(&ready) && atomic_get(&configuration) &&
             !atomic_get(&fault) && !usbd_is_suspended(&enum_usbd) &&
@@ -322,6 +394,7 @@ int main(void)
                 }
             }
         }
+#endif
 #if NRF54LM20A_USB_DEBUG
         if (atomic_get(&configuration) && !usbd_is_suspended(&enum_usbd))
             nrf54lm20a_usb_debug_pump();
@@ -358,6 +431,9 @@ int main(void)
 #endif
 #if NRF54LM20A_ENCODER_GPIO
             nrf54lm20a_encoder_gpio_status();
+#endif
+#if NRF54LM20A_KEYMAP_HID
+            km_lab_status();
 #endif
 #endif
             next_log = now + 2000;

@@ -1,0 +1,18 @@
+#ifndef NRF54LM20A_KEYMAP_HID_LAB_H
+#define NRF54LM20A_KEYMAP_HID_LAB_H
+#include "matrix_scan.h"
+#include <stddef.h>
+#define KM_KBD_REPORT_SIZE 30u
+#define KM_MEDIA_REPORT_SIZE 2u
+extern const uint8_t km_hid_descriptor[];
+extern const uint16_t km_hid_descriptor_size;
+int km_lab_init(void);
+void km_lab_reset(void);
+void km_lab_fault(int rc);
+void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us);
+unsigned int km_lab_peek(uint8_t *out);
+void km_lab_sent(void);
+void km_lab_idle(unsigned int id);
+void km_lab_status(void);
+int km_lab_get(unsigned int id,uint16_t len,uint8_t *buf);
+#endif

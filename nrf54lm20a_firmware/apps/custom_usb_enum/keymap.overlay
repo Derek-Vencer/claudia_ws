@@ -1,0 +1,2 @@
+/* Keyboard Report ID plus existing 29-byte payload. */
+&hid_dev_0 { in-report-size = <30>; };

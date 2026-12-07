@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="nrf54lm20a_kbd/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug) ;;
-    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug]" >&2; exit 2 ;;
+    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug) ;;
+    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -72,5 +72,6 @@ case "$role" in
     custom-usb-debug) build_one "$custom" custom_usb_enum keyboard_custom_usb_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON ;;
     custom-matrix-debug) build_one "$custom" custom_usb_enum keyboard_custom_matrix_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON ;;
     custom-encoder-debug) build_one "$custom" custom_usb_enum keyboard_custom_encoder_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON -DNRF54LM20A_ENCODER_GPIO=ON ;;
+    custom-keymap-debug) build_one "$custom" custom_usb_enum keyboard_custom_keymap_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON -DNRF54LM20A_ENCODER_GPIO=ON -DNRF54LM20A_KEYMAP_HID=ON ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash nRF54LM20A PCBA."

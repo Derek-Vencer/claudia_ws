@@ -1,6 +1,6 @@
 # nRF54LM20A tri-mode keyboard
 
-Version: v0.2.5.8 (opt-in dual rotary diagnostics with private reviewed GPIO overlay; not product firmware).
+Version: v0.2.5.9 (opt-in physical keyboard and profile/layer diagnostics; not product firmware).
 
 - [Dual encoder lab v0.2.5.8](docs/ENCODER_GPIO_V0258.md): independent A/B edge capture, decoder and USB debug; board pin assignment and target validation required before hardware use.
 
@@ -55,3 +55,5 @@ The first command builds both DK applications; the second build command exercise
 Windows users can still use the existing [Windows setup](docs/WINDOWS_SETUP.md) and DK-only script. If installing a separate SDK workspace through SDK Manager, invoke west from that workspace with the absolute application path instead of running west init inside this repository.
 
 Official board porting reference: https://docs.zephyrproject.org/latest/hardware/porting/board_porting.html
+
+- [Profile keymap lab v0.2.5.9](docs/PROFILE_KEYMAP_V0259.md)

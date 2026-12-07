@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.5.9
+- Add independent 3 x 3 profile/layer keymap engine, momentary layer actions, transparent fallback and latched held actions; RAM only.
+- Explicit custom-keymap-debug target accepts a private board map and existing encoder overlay. Reuse debounce, send NKRO and consumer HID reports with IDs; preserve debug interface and release-only older targets.
+- Record 123 observed coordinates in previous matrix regression; one additional schematic position awaits physical validation. Proprietary keymap not committed; local functions and rotary assignments remain diagnostic. Source/target compile and hardware acceptance pending.
+
 ## v0.2.5.8
 - Record 123 unique observed matrix positions with paired press/release coverage across user captures, including both encoder push switches. Not proof of fitted-key completeness or HID mapping. User debug drop=47 unchanged in the supplied intervals.
 - Add gated dual-encoder GPIO lab and separate custom-encoder-debug target. Private schematic pin/enable review completed; reviewed overlay supplied separately, with detent and direction calibration still required. No proprietary pin values committed. Both-edge callbacks, independent Gray-code decoders, bounded diagnostic event queue and per-encoder IRQ/step/error counters; direction labels are configurable conventions until calibrated. No consumer report transmission.

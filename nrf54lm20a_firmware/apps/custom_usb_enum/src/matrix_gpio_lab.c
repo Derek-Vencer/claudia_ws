@@ -9,6 +9,9 @@
 #include "matrix_probe.h"
 #include "matrix_gpio_lab.h"
 #include "debug_hid.h"
+#if NRF54LM20A_KEYMAP_HID
+#include "keymap_hid_lab.h"
+#endif
 #if NRF54LM20A_MATRIX_FULL_R
 #include <hal/nrf_nfct.h>
 #endif
@@ -106,6 +109,9 @@ static void fail(int rc)
     uint32_t s = probe.last_s & NRF54LM20A_PROBE_S_MASK;
     faulted = true;
     fault_code = rc;
+#if NRF54LM20A_KEYMAP_HID
+    km_lab_fault(rc);
+#endif
     int clean = disconnect_pins();
     printk("[MATRIX] FAULT rc=%d cleanup=%d R=%08x S=%03x\n",
            rc, clean, (unsigned int)r, (unsigned int)s);
@@ -142,7 +148,11 @@ static int start(void)
     running = true;
     printk("[MATRIX] RUN R%u..16 S0..7 RAW period=10ms mask=%08x\n",
            probe.full_r ? 0u : 2u, (unsigned int)nrf54lm20a_probe_r_mask(probe.full_r));
+#if NRF54LM20A_KEYMAP_HID
+    nrf54lm20a_usb_debug_printf("[MATRIX] S open-drain; R pull-up; gated mapped HID");
+#else
     nrf54lm20a_usb_debug_printf("[MATRIX] S open-drain; R pull-up; release-only HID");
+#endif
     return 0;
 }
 static void edge(void *ctx, unsigned int r, unsigned int s, bool down)
@@ -166,7 +176,12 @@ void nrf54lm20a_matrix_gpio_service(bool usb_active, int64_t now_ms)
         }
         return;
     }
-    if (faulted) return;
+    if (faulted) {
+#if NRF54LM20A_KEYMAP_HID
+        if(usb_active)km_lab_fault(fault_code);
+#endif
+        return;
+    }
     if (!usb_active) {
         if (running) {
             int rc = disconnect_pins();
@@ -189,6 +204,9 @@ void nrf54lm20a_matrix_gpio_service(bool usb_active, int64_t now_ms)
     rc = nrf54lm20a_matrix_diff(&previous, &frame, edge, NULL);
     if (rc < 0) { fail(rc); return; }
     previous = frame;
+#if NRF54LM20A_KEYMAP_HID
+    km_lab_frame(&frame,(uint32_t)k_ticks_to_us_floor64(k_uptime_ticks()));
+#endif
     valid = true;
     ++frames;
 }
