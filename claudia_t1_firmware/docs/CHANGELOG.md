@@ -1,9 +1,15 @@
 # Changelog
 
+## v0.2.4
+- Record nine v0.2.3 user HEX builds and controls version/checksum evidence.
+- Add portable configurable power policy with qualified source/battery class, active/dim/sleep-candidate/shutdown-request decisions, idle timers, auxiliary brightness caps and sleep veto reasons.
+- New standalone C11 and UBSan tests passed; integrate power self-test into host/keyboard suite. Full twelve-test integration and nine NCS builds pending.
+- No voltage/charge thresholds, real ADC, PM entry, power switching or PCBA programming. Preserve prior nine targets and board guards.
+
 ## v0.2.3
 - Record nine v0.2.2 user HEX builds and LCD version/checksum evidence.
 - Add portable independent full/half-step encoder decoder and bounded consumer usage pulse queue with release ordering and stale-epoch/fault protection.
-- New standalone native C11 and UBSan tests passed; integrate controls self-test into keyboard/host suite. Full eleven-test integration and nine NCS builds pending.
+- New standalone native C11 and UBSan tests passed; integrate controls self-test into keyboard/host suite. User verified nine NCS HEX outputs; full eleven-test host integration and runtime validation pending.
 - No product pin activation, consumer report descriptor changes, or real media transmission. Existing keyboard reports and nine targets unchanged.
 
 ## v0.2.2

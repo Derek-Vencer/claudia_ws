@@ -9,6 +9,7 @@
 #include "chroma.h"
 #include "lcd_sync.h"
 #include "controls.h"
+#include "power_policy.h"
 #include <stdio.h>
 int main(void)
 {
@@ -45,5 +46,8 @@ int main(void)
     rc = claudia_controls_selftest();
     if (rc) { fprintf(stderr, "[CONTROLS_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[CONTROLS_SELFTEST] PASS (synthetic encoder and media actions only)");
+    rc = claudia_power_selftest();
+    if (rc) { fprintf(stderr, "[POWER_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[POWER_SELFTEST] PASS (synthetic policy only)");
     return 0;
 }
