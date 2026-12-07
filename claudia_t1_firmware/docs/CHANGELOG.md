@@ -1,12 +1,18 @@
 # Changelog
 
+## v0.1.4
+- Record successful v0.1.3 user host tests and three NCS builds.
+- Add configurable per-key timestamp debounce, logical keyboard usage bitmap mapping and simulated tests.
+- Keep physical GPIO and product mapping disabled; no HID transport or PCBA programming.
+- Native C11 filter tests and UBSan passed; NCS compilation and hardware validation pending.
+
 ## v0.1.3
 - Record v0.1.2 user-side build evidence.
 - Add portable 17 x 8 logical matrix scanner with abstract I/O, two scan orientations, complete-frame publication and raw press/release differences.
 - Add shared host/keyboard simulated-I/O self-test and host test script.
 - Preserve custom BSP and safety guards; no GPIO activation, debounce or HID transport.
 - Ignore root Data_Sheet directory to prevent accidental uploads. No datasheet files added.
-- Host C tests passed; NCS compilation and hardware validation pending.
+- Host C tests and three NCS builds passed in user environment; hardware validation pending.
 
 ## v0.1.2
 - Record v0.1.1 user-side custom and DK HEX build evidence.

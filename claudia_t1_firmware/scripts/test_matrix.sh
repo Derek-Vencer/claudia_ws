@@ -7,6 +7,8 @@ trap 'rm -rf -- "$tmp"' EXIT
     -I"$root/drivers/matrix" \
     "$root/drivers/matrix/matrix_scan.c" \
     "$root/drivers/matrix/matrix_selftest.c" \
+    "$root/drivers/matrix/matrix_filter.c" \
+    "$root/drivers/matrix/matrix_filter_selftest.c" \
     "$root/tests/matrix/matrix_host_main.c" \
     -o "$tmp/matrix_test"
 "$tmp/matrix_test"
