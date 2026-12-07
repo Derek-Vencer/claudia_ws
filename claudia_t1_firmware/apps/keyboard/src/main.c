@@ -10,6 +10,7 @@
 #include "mode_manager.h"
 #include "rgb_core.h"
 #include "chroma.h"
+#include "lcd_sync.h"
 
 int main(void)
 {
@@ -48,6 +49,9 @@ int main(void)
     rc = claudia_chroma_selftest();
     if (rc) { printk("[CHROMA_SELFTEST] FAIL line=%d\n", rc); return 1; }
     printk("[CHROMA_SELFTEST] PASS (mock register bus only)\n");
+    rc = claudia_lcd_selftest();
+    if (rc) { printk("[LCD_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    printk("[LCD_SELFTEST] PASS (semantic status sync only)\n");
     while (1) {
         k_sleep(K_SECONDS(5));
         claudia_bringup_heartbeat("keyboard");

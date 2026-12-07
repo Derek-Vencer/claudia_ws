@@ -7,6 +7,7 @@
 #include "mode_manager.h"
 #include "rgb_core.h"
 #include "chroma.h"
+#include "lcd_sync.h"
 #include <stdio.h>
 int main(void)
 {
@@ -37,5 +38,8 @@ int main(void)
     rc = claudia_chroma_selftest();
     if (rc) { fprintf(stderr, "[CHROMA_SELFTEST] FAIL line=%d\n", rc); return 1; }
     puts("[CHROMA_SELFTEST] PASS (mock register bus only)");
+    rc = claudia_lcd_selftest();
+    if (rc) { fprintf(stderr, "[LCD_SELFTEST] FAIL line=%d\n", rc); return 1; }
+    puts("[LCD_SELFTEST] PASS (semantic status sync only)");
     return 0;
 }

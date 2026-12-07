@@ -1,10 +1,17 @@
 # Changelog
 
+## v0.2.2
+- Record nine v0.2.1.1 user HEX builds and version/checksum evidence.
+- Review LCD module and panel documents privately; separate display processor protocol remains unverified.
+- Add portable LCD status synchronization, dirty fields, coalescing, rate limiting, epoch/token protection and timeout/fault handling.
+- Standalone new C11/UBSan tests passed; integrate LCD self-test into host/keyboard suite. Full integration/NCS compile pending.
+- No panel register commands or SPI/USB/power activation. Preserve nine targets and hardware guards.
+
 ## v0.2.1.1
 - Record nine user v0.2.1 HEX builds; review both supplied CHROMA Rev.C specifications privately.
 - Correct U16 I2C address to 0x6F and add 216/108 sparse PWM register serialization and independent configuration.
 - Add callback-driven initialization, 8-bit PWM, GCC lab cap, config/current readback, latch and changed-frame tracking. Fault blocks further writes except best-effort shutdown.
-- New native C11/UBSan mock bus tests passed; add keyboard/host self-test. No real I2C/SDB/power activation. NCS compile, full host suite, electrical verification and real LED mapping pending.
+- New native C11/UBSan mock bus tests passed; add keyboard/host self-test. No real I2C/SDB/power activation. User verified nine NCS HEX outputs; full host suite, electrical verification and real LED mapping pending.
 
 ## v0.2.1
 - Record v0.2.0 user nine-target HEX build evidence and custom board/banner/checksum.
