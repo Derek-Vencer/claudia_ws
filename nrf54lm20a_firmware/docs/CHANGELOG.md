@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.10.1
+- Add RAM-only active layer test override and independent FA 61 / FA 69 commands; preserve existing FA 68 profile readback and physical Fn in Auto. Clear override on keymap reset/link epoch. No persistent storage or descriptor changes. Target compile and bench tests pending.
+
 ## v0.2.5.10
 
 - Add explicit bidirectional FF60 RawHID API lab, version/profile/keymap commands and live layer status extension; RAM-only, existing debug HID preserved. Target build and physical tests pending.

@@ -6,6 +6,8 @@
 #define RAW_API_VERSION 0x01u
 #define RAW_API_PROFILE_SET 0x60u
 #define RAW_API_PROFILE_GET 0x68u
+#define RAW_API_LAYER_SET 0x61u
+#define RAW_API_LAYER_GET 0x69u
 #define RAW_API_KEY_SET 0x62u
 #define RAW_API_KEY_GET 0x70u
 /* Main-loop owner. 1=reply, 0=valid no reply (SET), negative errno=reject.

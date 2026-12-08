@@ -146,12 +146,17 @@ void km_lab_status(void)
 #if NRF54LM20A_RAW_API
 int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 {
+    if(failed&&q&&len>=2&&q[0]==0xfa&&q[1]==RAW_API_LAYER_SET)return -EIO;
     int rc=raw_api_dispatch(&keymap,NRF54LM20A_FW_VERSION,q,len,out);
     if(rc>=0){
         if(q[1]==RAW_API_PROFILE_SET)
             nrf54lm20a_usb_debug_printf("[PROFILE] API active=%u mask=%x",keymap.profile+1,keymap.layers);
         else if(q[1]==RAW_API_PROFILE_GET)
             nrf54lm20a_usb_debug_printf("[PROFILE] GET active=%u mask=%x",keymap.profile+1,keymap.layers);
+        else if(q[1]==RAW_API_LAYER_SET)
+            nrf54lm20a_usb_debug_printf("[LAYER] SET P%u force=%02x mask=%x",keymap.profile+1,keymap.forced_layer,keymap.layers);
+        else if(q[1]==RAW_API_LAYER_GET)
+            nrf54lm20a_usb_debug_printf("[LAYER] GET P%u active=%u force=%02x mask=%x",out[3],out[0],out[2],out[1]);
         else if(q[1]==RAW_API_KEY_SET)
             nrf54lm20a_usb_debug_printf("[API] SET P%u L%u R%u S%u action=%02x%02x",q[2],q[3],q[4],q[5],q[6],q[7]);
     }

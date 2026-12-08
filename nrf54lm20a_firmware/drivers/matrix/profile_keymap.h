@@ -3,6 +3,7 @@
 #include "matrix_filter.h"
 #define KM_PROFILES 3u
 #define KM_LAYERS 3u
+#define KM_LAYER_AUTO 0xffu
 #define KM_NONE 0u
 #define KM_TRANSPARENT 0xffffu
 #define KM_CONSUMER(n) (0x1000u | (n))
@@ -16,7 +17,7 @@ struct km_state {
     km_layers map[KM_PROFILES];
     km_action held[NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
     struct nrf54lm20a_matrix_frame previous;
-    uint8_t profile, layers;
+    uint8_t profile, layers, forced_layer;
 };
 typedef void (*km_edge_fn)(unsigned int r, unsigned int s, bool down,
                            km_action action, unsigned int profile, unsigned int layers);
@@ -24,6 +25,8 @@ int km_init(struct km_state *k, const km_layers defaults);
 int km_init_profiles(struct km_state *k, const km_layers defaults[KM_PROFILES]);
 int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, unsigned int r, km_action a);
 void km_reset(struct km_state *k);
+/* Lab override: 0..2 selects an effective mask, 0xff restores physical Fn. */
+int km_set_active_layer(struct km_state *k, unsigned int layer);
 int km_update(struct km_state *k, const struct nrf54lm20a_matrix_frame *frame,
               struct km_output *out, km_edge_fn emit);
 int km_selftest(void);

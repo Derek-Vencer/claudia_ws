@@ -59,3 +59,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Profile keymap lab v0.2.5.9](docs/PROFILE_KEYMAP_V0259.md)
 
 - [RawHID API lab v0.2.5.10](docs/RAW_API_V02510.md)
+
+- [Active layer API lab v0.2.5.10.1](docs/LAYER_API_V02510_1.md)

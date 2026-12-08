@@ -26,7 +26,18 @@ int raw_api_dispatch(struct km_state *k,const char *version,
         out[0]=(uint8_t)(k->profile+1u);
         out[1]=k->layers;
         out[2]=(k->layers&4u)?2u:(k->layers&2u)?1u:0u;
-        out[3]='K';out[4]='M';out[5]=1; /* optional extension marker */
+        out[3]='K';out[4]='M';out[5]=1; /* existing extension marker */
+        out[6]='L';out[7]='Y';out[8]=1;out[9]=k->forced_layer;
+        return 1;
+    case RAW_API_LAYER_SET:
+        if(len<3)return -EINVAL;
+        return km_set_active_layer(k,q[2]);
+    case RAW_API_LAYER_GET:
+        out[0]=(k->layers&4u)?2u:(k->layers&2u)?1u:0u;
+        out[1]=k->layers;
+        out[2]=k->forced_layer;
+        out[3]=(uint8_t)(k->profile+1u);
+        out[4]='L';out[5]='Y';out[6]=1;
         return 1;
     case RAW_API_KEY_SET:
     case RAW_API_KEY_GET:

@@ -13,8 +13,8 @@ int raw_api_selftest(void)
     struct nrf54lm20a_matrix_frame frame={0};
     struct km_output o;
     CHECK(!km_init(&k,defaults));
-    CHECK(raw_api_dispatch(&k,"0.2.5.10",q,2,out)==1);
-    CHECK(!strcmp((const char *)out,"FW 0.2.5.10"));
+    CHECK(raw_api_dispatch(&k,"0.2.5.10.1",q,2,out)==1);
+    CHECK(!strcmp((const char *)out,"FW 0.2.5.10.1"));
     q[1]=RAW_API_PROFILE_GET;
     CHECK(raw_api_dispatch(&k,"x",q,32,out)==1&&out[0]==1&&out[1]==1&&out[2]==0);
     CHECK(out[3]=='K'&&out[4]=='M'&&out[5]==1&&out[31]==0);
@@ -46,6 +46,42 @@ int raw_api_selftest(void)
     q[3]=0;q[6]=0x7e;q[7]=0x42;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0&&k.map[1][0][7][16]==KM_CONSUMER(0xcd));
     q[6]=0xff;q[7]=0xff;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0);
     q[3]=2;CHECK(raw_api_dispatch(&k,"x",q,8,out)==0);
+    /* Independent test of all nine selections, plus physical and held actions. */
+    CHECK(!km_init(&k,defaults));
+    CHECK(k.forced_layer==KM_LAYER_AUTO);
+    for(unsigned int p=0;p<KM_PROFILES;++p)
+        for(unsigned int l=0;l<KM_LAYERS;++l)
+            CHECK(!km_set(&k,p,l,0,0,(km_action)(4+3*p+l)));
+    for(unsigned int p=0;p<KM_PROFILES;++p){
+        q[1]=RAW_API_PROFILE_SET;q[2]=(uint8_t)(p+1);
+        CHECK(raw_api_dispatch(&k,"x",q,3,out)==0);
+        for(unsigned int l=0;l<KM_LAYERS;++l){
+            uint8_t mask=(uint8_t)((1u<<(l+1u))-1u);
+            q[1]=RAW_API_LAYER_SET;q[2]=(uint8_t)l;
+            CHECK(raw_api_dispatch(&k,"x",q,3,out)==0);
+            q[1]=RAW_API_LAYER_GET;
+            CHECK(raw_api_dispatch(&k,"x",q,2,out)==1&&out[0]==l&&out[1]==mask&&out[2]==l&&out[3]==p+1);
+            CHECK(out[4]=='L'&&out[5]=='Y'&&out[6]==1&&out[31]==0);
+            q[1]=RAW_API_PROFILE_GET;
+            CHECK(raw_api_dispatch(&k,"x",q,2,out)==1&&out[0]==p+1&&out[1]==mask&&out[2]==l&&out[6]=='L'&&out[7]=='Y'&&out[8]==1&&out[9]==l);
+            frame.s[0]=1;CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,4+3*p+l));
+            frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&!nrf54lm20a_key_pressed(&o.keys,4+3*p+l));
+        }
+    }
+    /* Selection stays at L2 across profile changes; release retains old action. */
+    q[1]=RAW_API_PROFILE_SET;q[2]=1;CHECK(raw_api_dispatch(&k,"x",q,3,out)==0&&k.layers==7);
+    frame.s[0]=1;CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,6));
+    q[1]=RAW_API_LAYER_SET;q[2]=0;CHECK(raw_api_dispatch(&k,"x",q,3,out)==0&&k.layers==1);
+    CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,6)&&!nrf54lm20a_key_pressed(&o.keys,4));
+    frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&!nrf54lm20a_key_pressed(&o.keys,6));
+    frame.s[0]=2;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==1); /* Fn held, forced L0 */
+    q[2]=3;CHECK(raw_api_dispatch(&k,"x",q,3,out)<0&&k.forced_layer==0);
+    q[2]=2;CHECK(raw_api_dispatch(&k,"x",q,2,out)<0&&k.forced_layer==0);
+    q[2]=KM_LAYER_AUTO;CHECK(raw_api_dispatch(&k,"x",q,3,out)==0&&k.layers==3);
+    frame.s[0]=10;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==7);
+    frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==1);
+    q[2]=2;CHECK(raw_api_dispatch(&k,"x",q,3,out)==0&&k.layers==7);
+    km_reset(&k);CHECK(k.forced_layer==KM_LAYER_AUTO&&k.layers==1&&k.map[2][2][0][0]==12);
     q[1]=0x03;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     q[0]=0;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     return 0;
