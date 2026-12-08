@@ -142,3 +142,19 @@ void km_lab_status(void)
     nrf54lm20a_usb_debug_printf("[KEYMAP] P%u layers=%x armed=%d fault=%d q=%u faults=%u edges=%u none=%u omit=%u",
         keymap.profile+1,keymap.layers,(int)armed,reason,used,faults,changes,unknown,omitted);
 }
+
+#if NRF54LM20A_RAW_API
+int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
+{
+    int rc=raw_api_dispatch(&keymap,NRF54LM20A_FW_VERSION,q,len,out);
+    if(rc>=0){
+        if(q[1]==RAW_API_PROFILE_SET)
+            nrf54lm20a_usb_debug_printf("[PROFILE] API active=%u mask=%x",keymap.profile+1,keymap.layers);
+        else if(q[1]==RAW_API_PROFILE_GET)
+            nrf54lm20a_usb_debug_printf("[PROFILE] GET active=%u mask=%x",keymap.profile+1,keymap.layers);
+        else if(q[1]==RAW_API_KEY_SET)
+            nrf54lm20a_usb_debug_printf("[API] SET P%u L%u R%u S%u action=%02x%02x",q[2],q[3],q[4],q[5],q[6],q[7]);
+    }
+    return rc;
+}
+#endif

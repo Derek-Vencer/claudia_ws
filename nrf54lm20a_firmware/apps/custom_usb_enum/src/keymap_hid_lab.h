@@ -15,4 +15,8 @@ void km_lab_sent(void);
 void km_lab_idle(unsigned int id);
 void km_lab_status(void);
 int km_lab_get(unsigned int id,uint16_t len,uint8_t *buf);
+#if NRF54LM20A_RAW_API
+#include "raw_api.h"
+int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE]);
+#endif
 #endif

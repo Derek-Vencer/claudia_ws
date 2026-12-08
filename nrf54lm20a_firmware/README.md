@@ -57,3 +57,5 @@ Windows users can still use the existing [Windows setup](docs/WINDOWS_SETUP.md) 
 Official board porting reference: https://docs.zephyrproject.org/latest/hardware/porting/board_porting.html
 
 - [Profile keymap lab v0.2.5.9](docs/PROFILE_KEYMAP_V0259.md)
+
+- [RawHID API lab v0.2.5.10](docs/RAW_API_V02510.md)

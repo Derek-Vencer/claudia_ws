@@ -11,6 +11,10 @@
 #include <zephyr/usb/class/usbd_hid.h>
 #include "hid_report.h"
 #include "debug_hid.h"
+#if NRF54LM20A_RAW_API
+#include "raw_api_hid.h"
+#include "raw_api.h"
+#endif
 #if NRF54LM20A_KEYMAP_HID
 #include "keymap_hid_lab.h"
 #define LAB_REPORT_SIZE KM_KBD_REPORT_SIZE
@@ -81,7 +85,33 @@ USBD_CONFIGURATION_DEFINE(enum_hs, 0, NRF54LM20A_USB_POWER_MA / 2, NULL);
 #endif
 static const struct device *const udc_dev = DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0));
 static const struct device *const hid_dev = DEVICE_DT_GET(DT_NODELABEL(hid_dev_0));
-#if NRF54LM20A_USB_DEBUG
+#if NRF54LM20A_RAW_API
+BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(zephyr_hid_device) == 3);
+#if DT_SAME_NODE(DT_INST(0, zephyr_hid_device), DT_NODELABEL(hid_dev_0))
+#define KBD_CLASS "hid_0"
+#elif DT_SAME_NODE(DT_INST(1, zephyr_hid_device), DT_NODELABEL(hid_dev_0))
+#define KBD_CLASS "hid_1"
+#else
+#define KBD_CLASS "hid_2"
+BUILD_ASSERT(DT_SAME_NODE(DT_INST(2, zephyr_hid_device), DT_NODELABEL(hid_dev_0)));
+#endif
+#if DT_SAME_NODE(DT_INST(0, zephyr_hid_device), DT_NODELABEL(hid_debug))
+#define DEBUG_CLASS "hid_0"
+#elif DT_SAME_NODE(DT_INST(1, zephyr_hid_device), DT_NODELABEL(hid_debug))
+#define DEBUG_CLASS "hid_1"
+#else
+#define DEBUG_CLASS "hid_2"
+BUILD_ASSERT(DT_SAME_NODE(DT_INST(2, zephyr_hid_device), DT_NODELABEL(hid_debug)));
+#endif
+#if DT_SAME_NODE(DT_INST(0, zephyr_hid_device), DT_NODELABEL(hid_raw_api))
+#define RAW_API_CLASS "hid_0"
+#elif DT_SAME_NODE(DT_INST(1, zephyr_hid_device), DT_NODELABEL(hid_raw_api))
+#define RAW_API_CLASS "hid_1"
+#else
+#define RAW_API_CLASS "hid_2"
+BUILD_ASSERT(DT_SAME_NODE(DT_INST(2, zephyr_hid_device), DT_NODELABEL(hid_raw_api)));
+#endif
+#elif NRF54LM20A_USB_DEBUG
 BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(zephyr_hid_device) == 2);
 #if DT_SAME_NODE(DT_INST(0, zephyr_hid_device), DT_NODELABEL(hid_dev_0))
 #define KBD_CLASS "hid_0"
@@ -208,6 +238,9 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
         }
         break;
     case USBD_MSG_VBUS_REMOVED:
+#if NRF54LM20A_RAW_API
+        raw_api_hid_invalidate();
+#endif
         atomic_clear(&ready);
         atomic_clear(&configuration);
         atomic_inc(&epoch);
@@ -218,6 +251,9 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
         }
         break;
     case USBD_MSG_RESET:
+#if NRF54LM20A_RAW_API
+        raw_api_hid_invalidate();
+#endif
         atomic_inc(&reset_events);
         atomic_clear(&configuration);
         atomic_inc(&epoch);
@@ -230,12 +266,18 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
                usbd_bus_speed(ctx) == USBD_SPEED_HS ? "HS" : "FS");
         break;
     case USBD_MSG_SUSPEND:
+#if NRF54LM20A_RAW_API
+        raw_api_hid_invalidate();
+#endif
 #if NRF54LM20A_KEYMAP_HID
         atomic_inc(&epoch);
 #endif
         printk("[USB] SUSPEND\n");
         break;
     case USBD_MSG_RESUME:
+#if NRF54LM20A_RAW_API
+        raw_api_hid_invalidate();
+#endif
         atomic_inc(&epoch);
         printk("[USB] RESUME\n");
         break;
@@ -271,6 +313,10 @@ static int usb_start(void)
     CHECK_STEP(nrf54lm20a_usb_debug_register());
     nrf54lm20a_usb_debug_printf("[INIT] keyboard + debug HID registered");
 #endif
+#if NRF54LM20A_RAW_API
+    CHECK_STEP(raw_api_hid_register());
+    nrf54lm20a_usb_debug_printf("[API] FF60:0061 32-byte IN/OUT registered");
+#endif
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_lang));
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_mfr));
     CHECK_STEP(usbd_add_descriptor(&enum_usbd, &enum_product));
@@ -278,7 +324,7 @@ static int usb_start(void)
      * This lab exposes independent HID interface(s), with no IAD.
      * Class is defined by the interface descriptor, not the device. */
     CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
-    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0259));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0260));
 #if NRF54LM20A_USB_ENUM_HS
     if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
         printk("[USB] HS requested but controller lacks HS capability\n");
@@ -290,13 +336,19 @@ static int usb_start(void)
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(usbd_register_class(&enum_usbd, DEBUG_CLASS, USBD_SPEED_HS, 1));
 #endif
+#if NRF54LM20A_RAW_API
+    CHECK_STEP(usbd_register_class(&enum_usbd, RAW_API_CLASS, USBD_SPEED_HS, 1));
+#endif
 #endif
     CHECK_STEP(usbd_add_configuration(&enum_usbd, USBD_SPEED_FS, &enum_fs));
     CHECK_STEP(usbd_register_class(&enum_usbd, KBD_CLASS, USBD_SPEED_FS, 1));
 #if NRF54LM20A_USB_DEBUG
     CHECK_STEP(usbd_register_class(&enum_usbd, DEBUG_CLASS, USBD_SPEED_FS, 1));
 #endif
-    printk("[USB] class=00/00/00 bcdDevice=0259 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
+#if NRF54LM20A_RAW_API
+    CHECK_STEP(usbd_register_class(&enum_usbd, RAW_API_CLASS, USBD_SPEED_FS, 1));
+#endif
+    printk("[USB] class=00/00/00 bcdDevice=0260 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));
@@ -329,6 +381,11 @@ int main(void)
     rc=km_lab_init();
     if(rc){printk("[KEYMAP] init failed=%d\n",rc);return rc;}
     printk("[PROFILE_KEYMAP_SELFTEST] PASS; 3 profiles x 3 layers\n");
+#endif
+#if NRF54LM20A_RAW_API
+    rc=raw_api_selftest();
+    if(rc){printk("[RAW_API_SELFTEST] FAIL line=%d\n",rc);return 1;}
+    printk("[RAW_API_SELFTEST] PASS\n");
 #endif
     memset(release_report, 0, LAB_REPORT_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {
@@ -420,6 +477,10 @@ int main(void)
             atomic_get(&configuration) && !atomic_get(&fault) &&
             !usbd_is_suspended(&enum_usbd), now);
 #endif
+#if NRF54LM20A_RAW_API
+        raw_api_hid_service(atomic_get(&enabled) && atomic_get(&ready) &&
+            atomic_get(&configuration) && !atomic_get(&fault) && !usbd_is_suspended(&enum_usbd));
+#endif
         if (now >= next_log) {
             printk("[USB_STATUS] vbus_ready_count=%d enabled=%d reset_count=%d config=%d hid_ready=%d fault=%d submit=%d callback=%d reject=%d busy=%d leds=0x%02x\n",
                    (int)atomic_get(&vbus_events), (int)atomic_get(&enabled),
@@ -444,6 +505,9 @@ int main(void)
             nrf54lm20a_encoder_gpio_status();
 #endif
 #if NRF54LM20A_KEYMAP_HID
+#if NRF54LM20A_RAW_API
+            raw_api_hid_status();
+#endif
             km_lab_status();
 #endif
 #endif

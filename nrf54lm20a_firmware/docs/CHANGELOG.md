@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.5.10
+
+- Add explicit bidirectional FF60 RawHID API lab, version/profile/keymap commands and live layer status extension; RAM-only, existing debug HID preserved. Target build and physical tests pending.
+
 ## v0.2.5.9
 - Add independent 3 x 3 profile/layer keymap engine, momentary layer actions, transparent fallback and latched held actions; RAM only.
 - Explicit custom-keymap-debug target accepts a private board map and existing encoder overlay. Reuse debounce, send NKRO and consumer HID reports with IDs; preserve debug interface and release-only older targets.

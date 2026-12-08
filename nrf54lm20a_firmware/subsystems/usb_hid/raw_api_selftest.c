@@ -1,0 +1,52 @@
+#include "raw_api.h"
+#include <string.h>
+#define CHECK(x) do { if(!(x))return __LINE__; }while(0)
+int raw_api_selftest(void)
+{
+    static struct km_state k;
+    static const km_layers defaults={
+        {{4,KM_LAYER(1),KM_PROFILE_NEXT,0,0,0}},
+        {{5,KM_TRANSPARENT,KM_TRANSPARENT,KM_LAYER(2)}},
+        {{6,KM_TRANSPARENT,KM_TRANSPARENT,KM_TRANSPARENT}}
+    };
+    uint8_t q[RAW_API_SIZE]={0xfa,RAW_API_VERSION},out[RAW_API_SIZE];
+    struct nrf54lm20a_matrix_frame frame={0};
+    struct km_output o;
+    CHECK(!km_init(&k,defaults));
+    CHECK(raw_api_dispatch(&k,"0.2.5.10",q,2,out)==1);
+    CHECK(!strcmp((const char *)out,"FW 0.2.5.10"));
+    q[1]=RAW_API_PROFILE_GET;
+    CHECK(raw_api_dispatch(&k,"x",q,32,out)==1&&out[0]==1&&out[1]==1&&out[2]==0);
+    CHECK(out[3]=='K'&&out[4]=='M'&&out[5]==1&&out[31]==0);
+    frame.s[0]=1;CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,4));
+    q[1]=RAW_API_PROFILE_SET;q[2]=2;
+    CHECK(raw_api_dispatch(&k,"x",q,32,out)==0&&k.profile==1);
+    q[2]=0;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0&&k.profile==1);
+    q[2]=4;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0&&k.profile==1);
+    q[2]=3;CHECK(raw_api_dispatch(&k,"x",q,2,out)<0&&k.profile==1);
+    q[1]=RAW_API_KEY_SET;q[2]=2;q[3]=0;q[4]=0;q[5]=0;q[6]=0;q[7]=7;
+    CHECK(raw_api_dispatch(&k,"x",q,32,out)==0&&k.map[1][0][0][0]==7&&k.map[0][0][0][0]==4);
+    CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,4)&&!nrf54lm20a_key_pressed(&o.keys,7));
+    frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&!nrf54lm20a_key_pressed(&o.keys,4));
+    frame.s[0]=1;CHECK(!km_update(&k,&frame,&o,0)&&nrf54lm20a_key_pressed(&o.keys,7));
+    frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0));
+    frame.s[0]=2;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==3);
+    q[1]=RAW_API_PROFILE_GET;
+    CHECK(raw_api_dispatch(&k,"x",q,32,out)==1&&out[0]==2&&out[1]==3&&out[2]==1);
+    frame.s[0]=10;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==7);
+    CHECK(raw_api_dispatch(&k,"x",q,32,out)==1&&out[1]==7&&out[2]==2);
+    frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==1);
+    q[1]=RAW_API_KEY_GET;q[2]=2;q[3]=0;q[4]=0;q[5]=0;
+    CHECK(raw_api_dispatch(&k,"x",q,6,out)==1&&out[0]==2&&out[1]==0&&out[2]==0&&out[3]==0&&out[4]==0&&out[5]==7);
+    q[1]=RAW_API_KEY_SET;q[4]=16;q[5]=7;q[6]=0x10;q[7]=0xcd;
+    CHECK(raw_api_dispatch(&k,"x",q,8,out)==0&&k.map[1][0][7][16]==KM_CONSUMER(0xcd));
+    q[4]=17;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0);
+    q[4]=16;q[5]=8;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0);
+    q[5]=7;q[3]=3;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0);
+    q[3]=0;q[6]=0x7e;q[7]=0x42;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0&&k.map[1][0][7][16]==KM_CONSUMER(0xcd));
+    q[6]=0xff;q[7]=0xff;CHECK(raw_api_dispatch(&k,"x",q,8,out)<0);
+    q[3]=2;CHECK(raw_api_dispatch(&k,"x",q,8,out)==0);
+    q[1]=0x03;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
+    q[0]=0;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
+    return 0;
+}
