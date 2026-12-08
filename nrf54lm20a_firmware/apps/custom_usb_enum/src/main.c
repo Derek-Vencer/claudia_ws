@@ -154,15 +154,26 @@ static int set_report(const struct device *dev, uint8_t type, uint8_t id,
                       uint16_t len, const uint8_t *const buf)
 {
     ARG_UNUSED(dev);
+    if (type != HID_REPORT_TYPE_OUTPUT || !buf) return -ENOTSUP;
+    uint8_t led_value;
 #if NRF54LM20A_KEYMAP_HID
-    if(type!=HID_REPORT_TYPE_OUTPUT || id!=1 || !buf)return -ENOTSUP;
-    if(len==2 && buf[0]==1){++buf;--len;}
-    if(len!=1)return -ENOTSUP;
+    if (id != 1) return -ENOTSUP;
+    /* The callback pointer is const; read the payload without advancing it.
+     * Accept the LED byte or a report-ID-prefixed LED byte. */
+    if (len == 1) {
+        led_value = buf[0];
+    } else if (len == 2 && buf[0] == 1) {
+        led_value = buf[1];
+    } else {
+        return -ENOTSUP;
+    }
 #else
-    if (type != HID_REPORT_TYPE_OUTPUT || id || len != 1 || !buf) return -ENOTSUP;
+    if (id || len != 1) return -ENOTSUP;
+    led_value = buf[0];
 #endif
-    atomic_set(&leds, buf[0] & NRF54LM20A_LED_MASK);
-    nrf54lm20a_usb_debug_printf("[HID] LED mask=0x%02x", (unsigned int)(buf[0] & NRF54LM20A_LED_MASK));
+    led_value &= NRF54LM20A_LED_MASK;
+    atomic_set(&leds, led_value);
+    nrf54lm20a_usb_debug_printf("[HID] LED mask=0x%02x", (unsigned int)led_value);
     return 0;
 }
 static void set_idle(const struct device *dev, uint8_t id, uint32_t ms)
