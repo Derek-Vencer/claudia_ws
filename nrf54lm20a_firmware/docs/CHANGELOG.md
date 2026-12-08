@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11
+- Add opt-in wired RRAM ZMS keymap storage (all nine maps and active profile in one CRC-checked versioned snapshot), idle deferred saves with verified readback, bounded retries, and explicit keymap factory reset. Preserve RAM-only layer override. Existing private defaults unchanged. Lower UDC driver INFO to WARN. Dedicated target and storage selftest; target build/power-cycle tests pending.
+
 ## v0.2.5.10.1
 - Add RAM-only active layer test override and independent FA 61 / FA 69 commands; preserve existing FA 68 profile readback and physical Fn in Auto. Clear override on keymap reset/link epoch. No persistent storage or descriptor changes. Target compile and bench tests pending.
 

@@ -1,0 +1,105 @@
+#include "keymap_nv.h"
+#include "debug_hid.h"
+#include <errno.h>
+#include <string.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/drivers/flash.h>
+#include <zephyr/kernel.h>
+#include <zephyr/kvss/zms.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/util.h>
+
+#define SECTOR_SIZE 4096u
+#define RECORD_ID UINT32_C(0x4b4d0001)
+#define NV_PART DT_NODELABEL(storage_partition)
+BUILD_ASSERT(DT_SAME_NODE(DT_PARENT(DT_PARENT(NV_PART)),DT_NODELABEL(cpuapp_rram)));
+BUILD_ASSERT(PARTITION_OFFSET(storage_partition)==0x1f4000u);
+BUILD_ASSERT(PARTITION_SIZE(storage_partition)==36u*1024u);
+BUILD_ASSERT(PARTITION_OFFSET(storage_partition)%SECTOR_SIZE==0u);
+BUILD_ASSERT(PARTITION_SIZE(storage_partition)%SECTOR_SIZE==0u);
+BUILD_ASSERT(PARTITION_OFFSET(storage_partition)+PARTITION_SIZE(storage_partition)<=
+             DT_REG_SIZE(DT_NODELABEL(cpuapp_rram)));
+BUILD_ASSERT(IS_ENABLED(CONFIG_SOC_FLASH_NRF_RRAM));
+BUILD_ASSERT(IS_ENABLED(CONFIG_ZMS_DATA_CRC));
+BUILD_ASSERT(!IS_ENABLED(CONFIG_SOC_FLASH_NRF_RRAM_UICR));
+BUILD_ASSERT(!IS_ENABLED(CONFIG_USE_DT_CODE_PARTITION));
+BUILD_ASSERT(CONFIG_FLASH_LOAD_OFFSET==0);
+BUILD_ASSERT(CONFIG_FLASH_LOAD_SIZE==PARTITION_OFFSET(storage_partition));
+BUILD_ASSERT(KM_STORE_SIZE+256u<SECTOR_SIZE);
+
+static struct zms_fs fs;
+static struct km_store store;
+static _Alignas(16) uint8_t verify[KM_STORE_SIZE];
+static int read_record(uint8_t *data,size_t len)
+{
+    ssize_t n=zms_get_data_length(&fs,RECORD_ID);
+    if(n<0)return (int)n;
+    if((size_t)n!=len)return -EINVAL;
+    return (int)zms_read(&fs,RECORD_ID,data,len);
+}
+static int write_record(const uint8_t *data,size_t len)
+{
+    ssize_t n=zms_write(&fs,RECORD_ID,data,len);
+    if(n<0)return (int)n;
+    if(n!=0&&(size_t)n!=len)return -EIO;
+    /* Verify the committed record and ZMS data CRC before reporting saved. */
+    int rc=read_record(verify,len);
+    if(rc!=(int)len)return rc<0?rc:-EIO;
+    if(memcmp(data,verify,len))return -EIO;
+    return (int)n;
+}
+void km_nv_init(struct km_state *k)
+{
+    fs.flash_device=PARTITION_DEVICE(storage_partition);
+    fs.offset=PARTITION_OFFSET(storage_partition);
+    fs.sector_size=SECTOR_SIZE;
+    fs.sector_count=PARTITION_SIZE(storage_partition)/SECTOR_SIZE;
+    int rc=-ENODEV;
+    if(device_is_ready(fs.flash_device)){
+        const struct flash_parameters *p=flash_get_parameters(fs.flash_device);
+        if(p&&p->write_block_size==16u)rc=zms_mount(&fs);
+        else rc=-EINVAL;
+    }
+    rc=km_store_init(&store,k,rc,read_record,write_record);
+    nrf54lm20a_usb_debug_printf("[STORAGE] INIT ready=%d load=%u P%u rc=%d offset=0x%x size=%u",
+        (int)store.ready,store.load,k->profile+1,rc,(unsigned int)fs.offset,
+        (unsigned int)PARTITION_SIZE(storage_partition));
+}
+void km_nv_changed(void)
+{
+    km_store_changed(&store,k_uptime_get());
+}
+void km_nv_service(const struct km_state *k,bool idle)
+{
+    int64_t start=k_uptime_get();
+    int rc=km_store_service(&store,k,start,idle);
+    if(rc>0)nrf54lm20a_usb_debug_printf("[STORAGE] SAVE OK P%u writes=%u ms=%u",
+        k->profile+1,(unsigned int)store.writes,(unsigned int)(k_uptime_get()-start));
+    else if(rc<0)nrf54lm20a_usb_debug_printf("[STORAGE] SAVE FAIL rc=%d attempts=%u blocked=%d",
+        rc,store.failures,(int)store.blocked);
+}
+int km_nv_factory(const struct km_state *defaults)
+{
+    int rc=km_store_factory(&store,defaults);
+    nrf54lm20a_usb_debug_printf("[STORAGE] FACTORY_RESET rc=%d writes=%u",rc,(unsigned int)store.writes);
+    return rc;
+}
+void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32])
+{
+    memset(out,0,32);
+    out[0]='N';out[1]='V';out[2]=1;
+    out[3]=(store.ready?1u:0u)|(store.dirty?2u:0u)|(store.blocked?4u:0u);
+    out[4]=store.load;out[5]=(uint8_t)(k->profile+1u);out[6]=store.stored_profile;
+    out[7]=store.failures;
+    sys_put_le32(store.writes,out+8);
+    sys_put_le32((uint32_t)store.error,out+12);
+    sys_put_le32((uint32_t)operation_rc,out+16);
+}
+void km_nv_status(void)
+{
+    nrf54lm20a_usb_debug_printf("[STORAGE] ready=%d dirty=%d blocked=%d load=%u savedP=%u writes=%u rc=%d",
+        (int)store.ready,(int)store.dirty,(int)store.blocked,store.load,
+        store.stored_profile,(unsigned int)store.writes,store.error);
+}

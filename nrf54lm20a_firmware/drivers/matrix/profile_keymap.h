@@ -23,6 +23,7 @@ typedef void (*km_edge_fn)(unsigned int r, unsigned int s, bool down,
                            km_action action, unsigned int profile, unsigned int layers);
 int km_init(struct km_state *k, const km_layers defaults);
 int km_init_profiles(struct km_state *k, const km_layers defaults[KM_PROFILES]);
+bool km_action_valid(km_action a,unsigned int layer);
 int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, unsigned int r, km_action a);
 void km_reset(struct km_state *k);
 /* Lab override: 0..2 selects an effective mask, 0xff restores physical Fn. */

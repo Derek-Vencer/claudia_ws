@@ -481,6 +481,11 @@ int main(void)
         raw_api_hid_service(atomic_get(&enabled) && atomic_get(&ready) &&
             atomic_get(&configuration) && !atomic_get(&fault) && !usbd_is_suspended(&enum_usbd));
 #endif
+#if NRF54LM20A_KEYMAP_STORAGE
+        km_lab_storage_service(atomic_get(&enabled) && atomic_get(&ready) &&
+            atomic_get(&configuration) && !atomic_get(&fault) && !atomic_get(&busy) &&
+            !usbd_is_suspended(&enum_usbd) && atomic_get(&epoch)==current);
+#endif
         if (now >= next_log) {
             printk("[USB_STATUS] vbus_ready_count=%d enabled=%d reset_count=%d config=%d hid_ready=%d fault=%d submit=%d callback=%d reject=%d busy=%d leds=0x%02x\n",
                    (int)atomic_get(&vbus_events), (int)atomic_get(&enabled),

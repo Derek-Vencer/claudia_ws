@@ -19,10 +19,14 @@ static bool valid(km_action a)
            consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
            a == KM_PROFILE_NEXT || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
 }
+bool km_action_valid(km_action a,unsigned int layer)
+{
+    return layer<KM_LAYERS&&valid(a)&&!(layer==0&&a==KM_TRANSPARENT);
+}
 int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, unsigned int r, km_action a)
 {
     if (!k || p >= KM_PROFILES || l >= KM_LAYERS || s >= NRF54LM20A_MATRIX_S ||
-        r >= NRF54LM20A_MATRIX_R || !valid(a) || (l == 0 && a == KM_TRANSPARENT))
+        r >= NRF54LM20A_MATRIX_R || !km_action_valid(a,l))
         return -EINVAL;
     k->map[p][l][s][r] = a;
     return 0;

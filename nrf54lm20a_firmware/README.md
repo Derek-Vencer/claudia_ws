@@ -61,3 +61,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [RawHID API lab v0.2.5.10](docs/RAW_API_V02510.md)
 
 - [Active layer API lab v0.2.5.10.1](docs/LAYER_API_V02510_1.md)
+
+- [Profile and keymap RRAM storage v0.2.5.11](docs/KEYMAP_STORAGE_V02511.md)

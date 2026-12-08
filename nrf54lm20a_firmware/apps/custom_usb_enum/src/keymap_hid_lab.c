@@ -7,6 +7,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include NRF54LM20A_PRIVATE_KEYMAP_HEADER
+#if NRF54LM20A_KEYMAP_STORAGE
+#include "keymap_nv.h"
+#endif
 
 /* Explicit IDs preserve the keyboard bitmap and separate consumer controls.
  * Debug HID remains on its original interface and protocol. */
@@ -29,6 +32,22 @@ static unsigned int head,used;
 static struct km_state keymap;
 static struct nrf54lm20a_debounce debounce;
 static bool armed,failed;
+#if NRF54LM20A_KEYMAP_STORAGE
+static bool raw_any=true;
+static int64_t last_activity;
+static struct km_state reset_state;
+static bool storage_idle(void)
+{
+    if(!armed||failed||raw_any||used||k_uptime_get()-last_activity<250)return false;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+        if(keymap.previous.s[s]||debounce.stable.s[s]||debounce.candidate.s[s])return false;
+    return true;
+}
+void km_lab_storage_service(bool link_idle)
+{
+    km_nv_service(&keymap,link_idle&&storage_idle());
+}
+#endif
 static int reason;
 static uint32_t faults,changes,unknown,omitted;
 static unsigned int budget;
@@ -50,6 +69,9 @@ static void clear_reports(void)
 }
 void km_lab_reset(void)
 {
+#if NRF54LM20A_KEYMAP_STORAGE
+    raw_any=true;last_activity=k_uptime_get();
+#endif
     km_reset(&keymap);
     (void)nrf54lm20a_debounce_init(&debounce,(struct nrf54lm20a_debounce_config){10000,10000,100000});
     armed=false;failed=false;reason=0;clear_reports();
@@ -62,6 +84,9 @@ int km_lab_init(void)
     int rc=km_selftest();if(rc)return -EINVAL;
     rc=km_init_profiles(&keymap,bench_defaults);
     if(rc)return rc;
+#if NRF54LM20A_KEYMAP_STORAGE
+    km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
+#endif
     km_lab_reset();return 0;
 }
 void km_lab_fault(int rc)
@@ -78,11 +103,20 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
     if(budget){--budget;nrf54lm20a_usb_debug_printf("[KEY_EVENT] %s R%u S%u P%u mask=%x action=%04x",
         down?"PRESS":"RELEASE",r,s,p+1,l,(unsigned int)a);}
     else ++omitted;
-    if(down&&a==KM_PROFILE_NEXT)
+    if(down&&a==KM_PROFILE_NEXT){
         nrf54lm20a_usb_debug_printf("[PROFILE] active=%u",p+1);
+#if NRF54LM20A_KEYMAP_STORAGE
+        km_nv_changed();
+#endif
+    }
 }
 void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 {
+#if NRF54LM20A_KEYMAP_STORAGE
+    raw_any=false;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)if(f->s[s])raw_any=true;
+    if(raw_any)last_activity=k_uptime_get();
+#endif
     if(failed)return;
     if(!armed){
         for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)if(f->s[s])return;
@@ -141,13 +175,51 @@ void km_lab_status(void)
 {
     nrf54lm20a_usb_debug_printf("[KEYMAP] P%u layers=%x armed=%d fault=%d q=%u faults=%u edges=%u none=%u omit=%u",
         keymap.profile+1,keymap.layers,(int)armed,reason,used,faults,changes,unknown,omitted);
+#if NRF54LM20A_KEYMAP_STORAGE
+    km_nv_status();
+#endif
 }
 
 #if NRF54LM20A_RAW_API
 int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 {
     if(failed&&q&&len>=2&&q[0]==0xfa&&q[1]==RAW_API_LAYER_SET)return -EIO;
+#if NRF54LM20A_KEYMAP_STORAGE
+    if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
+        if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+        if(q[1]==KM_NV_FACTORY_RESET){
+            /* Explicit extension guard: FA 03 4E 56 01. Older legacy
+             * reset packets must not reset this project's keymap. */
+            int result=-EINVAL;
+            if(len>=5&&q[2]=='N'&&q[3]=='V'&&q[4]==1){
+                result=-EBUSY;
+                if(storage_idle()){
+                    result=km_init_profiles(&reset_state,bench_defaults);
+                    if(!result)result=km_nv_factory(&reset_state);
+                    if(!result){keymap=reset_state;km_lab_reset();}
+                }
+            }
+            km_nv_reply(&keymap,result,out);
+            return 1;
+        }
+    }
+    uint8_t old_profile=keymap.profile;
+    km_action old_action=0;
+    bool key_set=q&&len>=8&&q[0]==0xfa&&q[1]==RAW_API_KEY_SET&&
+        q[2]>=1&&q[2]<=KM_PROFILES&&q[3]<KM_LAYERS&&
+        q[4]<NRF54LM20A_MATRIX_R&&q[5]<NRF54LM20A_MATRIX_S;
+    if(key_set)old_action=keymap.map[q[2]-1u][q[3]][q[5]][q[4]];
+#endif
     int rc=raw_api_dispatch(&keymap,NRF54LM20A_FW_VERSION,q,len,out);
+#if NRF54LM20A_KEYMAP_STORAGE
+    if(rc>=0){
+        if(keymap.profile!=old_profile||(key_set&&old_action!=keymap.map[q[2]-1u][q[3]][q[5]][q[4]]))
+            km_nv_changed();
+        if(q[1]==RAW_API_PROFILE_GET&&rc==1){
+            out[10]='N';out[11]='V';out[12]=1;
+        }
+    }
+#endif
     if(rc>=0){
         if(q[1]==RAW_API_PROFILE_SET)
             nrf54lm20a_usb_debug_printf("[PROFILE] API active=%u mask=%x",keymap.profile+1,keymap.layers);
