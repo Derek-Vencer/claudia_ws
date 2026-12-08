@@ -63,3 +63,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Active layer API lab v0.2.5.10.1](docs/LAYER_API_V02510_1.md)
 
 - [Profile and keymap RRAM storage v0.2.5.11](docs/KEYMAP_STORAGE_V02511.md)
+
+- [Keyboard Test API lab v0.2.5.11.1](docs/KEYBOARD_TEST_V02511_1.md)

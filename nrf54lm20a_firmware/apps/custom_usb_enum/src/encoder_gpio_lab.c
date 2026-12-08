@@ -13,6 +13,9 @@
 #include "matrix_probe.h"
 #include "debug_hid.h"
 #include "encoder_gpio_lab.h"
+#if NRF54LM20A_ENCODER_REMAP
+#include "keymap_hid_lab.h"
+#endif
 
 #define NODE DT_NODELABEL(encoder_lab)
 BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(NODE), "Review private encoder overlay");
@@ -265,6 +268,10 @@ void nrf54lm20a_encoder_gpio_service(bool usb_active, int64_t now_ms)
         log_raw = !e.step && raw_budget;
         if (!log_step && !log_raw) ++counts[e.idx].log_omit;
         k_spin_unlock(&lock, key);
+#if NRF54LM20A_ENCODER_REMAP
+        /* Dispatch before diagnostic log limiting, never from ISR. */
+        if(e.step)km_lab_encoder_step(e.idx,e.step);
+#endif
         if (log_step) {
             --step_budget;
             nrf54lm20a_usb_debug_printf("[ENCODER] ENC%u DIR=%s STEP=%s AB=%u%u->%u%u",

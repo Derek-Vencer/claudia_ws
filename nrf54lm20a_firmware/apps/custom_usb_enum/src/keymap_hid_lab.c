@@ -7,6 +7,14 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include NRF54LM20A_PRIVATE_KEYMAP_HEADER
+#if NRF54LM20A_ENCODER_REMAP
+#include "encoder_remap.h"
+#include <zephyr/sys/byteorder.h>
+BUILD_ASSERT(NRF54LM20A_MATRIX_R==17u&&NRF54LM20A_MATRIX_S==8u);
+static struct nrf54lm20a_matrix_frame test_raw;
+static bool test_valid;
+static uint32_t test_seq,rotary_pulses,rotary_skips,rotary_drops,rotary_invalid;
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
 #include "keymap_nv.h"
 #endif
@@ -69,6 +77,10 @@ static void clear_reports(void)
 }
 void km_lab_reset(void)
 {
+#if NRF54LM20A_ENCODER_REMAP
+    test_valid=false;
+    memset(&test_raw,0,sizeof(test_raw));
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
     raw_any=true;last_activity=k_uptime_get();
 #endif
@@ -84,6 +96,10 @@ int km_lab_init(void)
     int rc=km_selftest();if(rc)return -EINVAL;
     rc=km_init_profiles(&keymap,bench_defaults);
     if(rc)return rc;
+#if NRF54LM20A_ENCODER_REMAP
+    /* Refuse a private default map that uses these physical coordinates. */
+    if(!km_rotary_defaults_ok(&keymap))return -EINVAL;
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
 #endif
@@ -93,6 +109,9 @@ void km_lab_fault(int rc)
 {
     if(failed)return;
     failed=true;armed=false;reason=rc;++faults;
+#if NRF54LM20A_ENCODER_REMAP
+    test_valid=false;
+#endif
     km_reset(&keymap);clear_reports();
     nrf54lm20a_usb_debug_printf("[KEYMAP] FAULT rc=%d; release queued",rc);
 }
@@ -112,6 +131,9 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
 }
 void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 {
+#if NRF54LM20A_ENCODER_REMAP
+    test_raw=*f;test_valid=!failed;++test_seq;
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
     raw_any=false;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)if(f->s[s])raw_any=true;
@@ -123,6 +145,13 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
         armed=true;
         nrf54lm20a_usb_debug_printf("[KEYMAP] ARMED P%u",keymap.profile+1);
     }
+#if NRF54LM20A_ENCODER_REMAP
+    /* Keep the raw snapshot/diagnostics physical. Never treat spare rotary
+     * storage coordinates as physical switch actions. */
+    struct nrf54lm20a_matrix_frame physical=*f;
+    for(unsigned int s=0;s<KM_ROTARY_S_COUNT;++s)physical.s[s]&=~BIT(KM_ROTARY_R);
+    f=&physical;
+#endif
     int rc=nrf54lm20a_debounce_update(&debounce,f,now_us);
     if(rc<0){km_lab_fault(rc);return;}
     if(!rc)return;
@@ -142,6 +171,24 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
         memcpy(wanted_m,media,sizeof(media));
     }
 }
+#if NRF54LM20A_ENCODER_REMAP
+void km_lab_encoder_step(unsigned int index,int step)
+{
+    last_activity=k_uptime_get();
+    if(!armed||failed){++rotary_skips;return;}
+    km_action a=km_rotary_resolve(&keymap,index,step);
+    uint8_t press[KM_KBD_REPORT_SIZE];
+    int n=km_rotary_press(a,wanted_k,wanted_m,press);
+    if(n<0){++rotary_invalid;return;}
+    if(!n){++rotary_skips;return;}
+    /* Admit press + release together; overflow never strands a pressed key.
+     * Preserve held physical keys and logical wanted snapshots. */
+    if(DEPTH-used<2u){++rotary_drops;return;}
+    (void)add(press,(uint8_t)n);
+    (void)add(n==KM_KBD_REPORT_SIZE?wanted_k:wanted_m,(uint8_t)n);
+    ++rotary_pulses;
+}
+#endif
 unsigned int km_lab_peek(uint8_t *out)
 {
     if(!used)return 0;
@@ -178,6 +225,9 @@ void km_lab_status(void)
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_status();
 #endif
+#if NRF54LM20A_ENCODER_REMAP
+    nrf54lm20a_usb_debug_printf("[ENCODER_REMAP] pulse=%u skip=%u drop=%u invalid=%u",(unsigned int)rotary_pulses,(unsigned int)rotary_skips,(unsigned int)rotary_drops,(unsigned int)rotary_invalid);
+#endif
 }
 
 #if NRF54LM20A_RAW_API
@@ -187,6 +237,19 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+#if NRF54LM20A_ENCODER_REMAP
+        if(q[1]==0x6b){
+            memset(out,0,RAW_API_SIZE);out[0]='T';out[1]='S';out[2]=1;
+            out[3]=(test_valid?1u:0u)|(armed?2u:0u)|(failed?4u:0u);
+            for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
+                uint32_t v=test_raw.s[s];
+                for(unsigned int j=0;j<3;++j)out[4+3*s+j]=(uint8_t)(v>>(8*j));
+            }
+            sys_put_le32(test_seq,out+28);return 1;
+        }
+        if(q[1]==RAW_API_KEY_SET&&len>=8&&q[4]==KM_ROTARY_R&&q[5]<KM_ROTARY_S_COUNT&&
+           !km_rotary_valid((km_action)(((uint16_t)q[6]<<8)|q[7]),q[3]))return -EINVAL;
+#endif
         if(q[1]==KM_NV_FACTORY_RESET){
             /* Explicit extension guard: FA 03 4E 56 01. Older legacy
              * reset packets must not reset this project's keymap. */
@@ -217,6 +280,10 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             km_nv_changed();
         if(q[1]==RAW_API_PROFILE_GET&&rc==1){
             out[10]='N';out[11]='V';out[12]=1;
+#if NRF54LM20A_ENCODER_REMAP
+            out[13]='E';out[14]='N';out[15]=1;
+            out[16]='T';out[17]='S';out[18]=1;
+#endif
         }
     }
 #endif

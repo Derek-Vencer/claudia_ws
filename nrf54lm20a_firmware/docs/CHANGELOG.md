@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11.1
+- Add opt-in encoder rotation remap and physical test snapshot API; existing storage record, physical map and USB descriptors unchanged. Reduce flash driver log level. Target/PCBA validation pending.
+
 ## v0.2.5.11
 - Add opt-in wired RRAM ZMS keymap storage (all nine maps and active profile in one CRC-checked versioned snapshot), idle deferred saves with verified readback, bounded retries, and explicit keymap factory reset. Preserve RAM-only layer override. Existing private defaults unchanged. Lower UDC driver INFO to WARN. Dedicated target and storage selftest; target build/power-cycle tests pending.
 

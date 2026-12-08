@@ -14,6 +14,9 @@ unsigned int km_lab_peek(uint8_t *out);
 void km_lab_sent(void);
 void km_lab_idle(unsigned int id);
 void km_lab_status(void);
+#if NRF54LM20A_ENCODER_REMAP
+void km_lab_encoder_step(unsigned int index,int step);
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
 void km_lab_storage_service(bool link_idle);
 #endif
