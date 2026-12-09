@@ -10,6 +10,10 @@ import sys
 
 TARGET = 0x4C4D3230
 CAPACITY = 512 * 1024
+PRIMARY_START = 0x10000
+PRIMARY_END = 0x102000
+PRIMARY_SIZE = PRIMARY_END - PRIMARY_START
+IMAGE_F_ROM_FIXED = 0x100
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def version(value):
@@ -48,9 +52,52 @@ def image_header(data, v):
     magic, load, hdr, prot, size, flags, major, minor, rev, build = struct.unpack_from("<IIHHIIBBHI", data)
     if magic != 0x96F3B83D or hdr < 32 or hdr + size + prot + 4 > len(data) or (major, minor, rev, build) != version(v):
         raise ValueError("Invalid MCUboot image header/version")
-    if flags != 0:
-        raise ValueError("Only unencrypted, uncompressed slot0 images supported")
+    # NCS can sign swap-mode images with --rom-fixed for the PRIMARY
+    # address (CONFIG_NCS_MCUBOOT_IMGTOOL_SET_ROM_FIXED_ADDRESS).
+    # Do not relax the allowlist to accept encryption, RAM load, etc.
+    if (flags, load) not in ((0, 0), (IMAGE_F_ROM_FIXED, PRIMARY_START)):
+        raise ValueError(f"Unsupported MCUboot flags/address: flags=0x{flags:08X}, load=0x{load:08X}; expected 0/0 or ROM_FIXED/0x10000")
     return hdr
+
+def image_regions(data, v):
+    hdr = image_header(data, v)
+    _, _, _, prot, size = struct.unpack_from("<IIHHI", data)
+    if not size:
+        raise ValueError("Empty image payload")
+    body_end = hdr + size
+    if prot and (prot < 4 or struct.unpack_from("<HH", data, body_end) != (0x6908, prot)):
+        raise ValueError("Invalid protected TLV")
+    signed_end = body_end + prot
+    magic, total = struct.unpack_from("<HH", data, signed_end)
+    if magic != 0x6907 or total < 4 or signed_end + total > len(data):
+        raise ValueError("Invalid image TLV bounds")
+    return signed_end, signed_end + total
+
+def confirmed_tail(align):
+    # MCUboot/imgtool magic and image_ok layout from pinned SDK.
+    if align not in (8, 16, 32):
+        raise ValueError(f"Unsupported MCUboot alignment: {align}")
+    magic = (bytes.fromhex("77c295f360d2ef7f3552500f2cb67980") if align == 8
+             else struct.pack("<H", align) + bytes.fromhex("2de15d29410b8d77679c110f1f8a"))
+    magic_area = (len(magic) + align - 1) // align * align
+    return b"\x01" + b"\xff" * (align - 1 + magic_area - len(magic)) + magic
+
+def validate_images(image, confirmed, v, align):
+    a, end_a = image_regions(image, v)
+    b, end_b = image_regions(confirmed, v)
+    if a != b or image[:a] != confirmed[:b]:
+        raise ValueError("Signed and confirmed payload/protected TLV mismatch")
+    # A signed update must not include a padded slot or boot trailer.
+    if len(image) - end_a >= 16 or any(x != 0xff for x in image[end_a:]):
+        raise ValueError("Unexpected update padding or trailer")
+    tail = confirmed_tail(align)
+    if (len(confirmed) != PRIMARY_SIZE or end_b > len(confirmed)-len(tail)
+            or confirmed[-len(tail):] != tail
+            or any(x != 0xff for x in confirmed[end_b:-len(tail)])):
+        raise ValueError("Confirmed primary size, erased padding or image_ok/boot magic mismatch")
+    # ECDSA signatures may differ between separate imgtool invocations.
+    # Compare signed regions, not signature TLV bytes.
+    return end_b
 
 def make_package(k, image, v):
     from cryptography.hazmat.primitives import hashes
@@ -98,10 +145,21 @@ def build_package(key, directory, v):
     imgtool = pathlib.Path.cwd() / "bootloader/mcuboot/scripts/imgtool.py"
     for file in (signed,confirmed):
         subprocess.run([sys.executable,str(imgtool),"verify","-k",str(key),str(file)],check=True)
-        image_header(file.read_bytes(),v)
+        data = file.read_bytes()
+        _, load, _, _, _, flags = struct.unpack_from("<IIHHII", data)
+        print(f"{file.name}: flags=0x{flags:08X}, load=0x{load:08X}")
+        image_header(data,v)
     image = signed.read_bytes()
+    cb = confirmed.read_bytes()
+    align = int(bc.get("CONFIG_MCUBOOT_BOOT_MAX_ALIGN", "8"), 0)
+    validate_images(image,cb,v,align)
     package = make_package(k,image,v)
-    bh,ah = IntelHex(str(boot/"zephyr.hex")),IntelHex(str(app/"zephyr.signed.confirmed.hex"))
+    # Use exactly the already verified confirmed BIN to construct the primary
+    # HEX. Separate ECDSA signing of SDK BIN/HEX can legitimately yield
+    # different signature bytes. Include full primary (including erased
+    # padding) for first installation, never any secondary or storage bytes.
+    bh,ah = IntelHex(str(boot/"zephyr.hex")),IntelHex()
+    ah.puts(PRIMARY_START,cb)
     if not bh.segments() or not ah.segments():
         raise ValueError("Empty bootstrap image")
     for hx,lo,hi in ((bh,0,0xf800),(ah,0x10000,0x102000)):
@@ -109,9 +167,8 @@ def build_package(key, directory, v):
             raise ValueError("HEX outside approved boot/primary range")
     if ah.minaddr()!=0x10000 or bh.minaddr()!=0:
         raise ValueError("Unexpected boot vector / image header address")
-    cb=confirmed.read_bytes()
-    if len(cb)>0xf2000 or bytes(ah.tobinarray(start=0x10000,size=len(cb)))!=cb:
-        raise ValueError("Confirmed BIN/HEX mismatch")
+    if bytes(ah.tobinarray(start=PRIMARY_START,size=PRIMARY_SIZE))!=cb:
+        raise ValueError("Generated primary BIN/HEX mismatch")
     bh.merge(ah,overlap="error")
     out=dest/"usb_dfu"
     out.mkdir(exist_ok=True)
