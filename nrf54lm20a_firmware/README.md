@@ -79,3 +79,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Macro engine v0.2.5.13](docs/MACRO_V02513.md)
 
 - [Signed wired USB DFU lab v0.2.5.14](docs/USB_DFU_V02514.md)
+
+- [Bidirectional signed USB DFU v0.2.5.16](docs/USB_DFU_V02516.md)

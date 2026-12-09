@@ -122,7 +122,7 @@ void dfu_usb_init(void)
     }
     if(!rc)rc=crypto_start();
     if(!rc)rc=nrf54lm20a_dfu_init(&policy,(struct nrf54lm20a_dfu_config){
-        KDF_TARGET,release,release,(uint32_t)capacity});
+        KDF_TARGET,release,KDF_MIN_RELEASE,(uint32_t)capacity});
     if(!rc&&!confirmed){
         struct nrf54lm20a_dfu_image expected;
         rc=km_nv_dfu_read(manifest,sizeof(manifest));
@@ -165,7 +165,7 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
     sys_put_le32((uint32_t)rc,out+4);
     out[8]=(uint8_t)policy.state;
     out[9]=(ready?1u:0u)|(confirmed?2u:0u)|(trial_verified?4u:0u)|
-        (km_nv_dfu_ready()?8u:0u)|((km_lab_dfu_idle()&&dfu_lab_keyboard_idle())?16u:0u)|(reboot_pending?32u:0u);
+        (km_nv_dfu_ready()?8u:0u)|((km_lab_dfu_idle()&&dfu_lab_keyboard_idle())?16u:0u)|(reboot_pending?32u:0u)|KDF_FLAG_DOWNGRADE;
     out[10]=(uint8_t)manifest_used;
     out[11]=(uint8_t)mcuboot_swap_type();
     sys_put_le32(policy.written,out+12);sys_put_le32(policy.image.size,out+16);
@@ -179,7 +179,12 @@ static int begin(void)
     if(boot_get_image_start_offset(PARTITION_ID(slot1_partition))!=start_offset)return -EINVAL;
     struct nrf54lm20a_dfu_image i;
     int rc=authenticate(&i);if(rc)return rc;
-    rc=nrf54lm20a_dfu_begin(&policy,&i,gate(),true);if(rc)return rc;
+    /* KDF1 authenticates release and counter=release. The fixed compatibility
+     * floor allows intentional signed downgrade, never below the DFU baseline. */
+    rc=nrf54lm20a_dfu_begin_version_change(&policy,&i,gate(),true);if(rc)return rc;
+    nrf54lm20a_usb_debug_printf("[DFU] %s from=%08x to=%08x",
+        i.release<policy.cfg.active_release?"DOWNGRADE":"UPGRADE",
+        (unsigned int)policy.cfg.active_release,(unsigned int)i.release);
     /* Only the known inactive image slot, never primary/storage/UICR. */
     rc=flash_area_erase(secondary,0,secondary->fa_size);
     if(rc||!live()||!km_lab_dfu_idle()||mcuboot_swap_type()!=BOOT_SWAP_TYPE_NONE){abort_before_mark();return rc?rc:-EIO;}

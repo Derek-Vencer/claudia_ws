@@ -33,6 +33,12 @@ struct nrf54lm20a_dfu_policy {
 int nrf54lm20a_dfu_init(struct nrf54lm20a_dfu_policy *d, struct nrf54lm20a_dfu_config cfg);
 int nrf54lm20a_dfu_begin(struct nrf54lm20a_dfu_policy *d, const struct nrf54lm20a_dfu_image *image,
                        struct nrf54lm20a_dfu_gate gate, bool manifest_authenticated);
+/* Explicit lab opt-in: accept a different release in either direction.
+ * Authentication, target, capacity, security_floor and all gates stay enforced.
+ * The ordinary begin() remains upgrade-only for other callers. */
+int nrf54lm20a_dfu_begin_version_change(struct nrf54lm20a_dfu_policy *d,
+    const struct nrf54lm20a_dfu_image *image, struct nrf54lm20a_dfu_gate gate,
+    bool manifest_authenticated);
 /* Prepare exactly one sequential staging write. No primary-slot writes.
  * Backend owns data and performs bounded writes; completion only after durable
  * success. Tokens protect chunk callbacks within one initialized instance. */

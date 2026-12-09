@@ -18,6 +18,24 @@ int main(void)
     CHECK(kdf_chunk_check(33,0,0,1)<0&&kdf_chunk_check(33,16,0,16)<0&&kdf_chunk_check(33,32,32,2)<0);
     CHECK(kdf_chunk_check(33,UINT32_MAX,0,16)<0&&kdf_chunk_check(33,16,UINT32_MAX,16)<0);
     CHECK(kdf_chunk_check(33,0,0,0)<0&&kdf_chunk_check(33,0,0,17)<0);
-    puts("[USB_DFU_SELFTEST] PASS: existing policy, manifest bounds, aligned sequential chunks");
+    /* Actual KDF1 version/counter encoding and minimum compatibility floor. */
+    struct nrf54lm20a_dfu_policy d;
+    const struct nrf54lm20a_dfu_gate g={true,true,true,true,true,true};
+    const struct nrf54lm20a_dfu_config cfg={KDF_TARGET,0x00020510,KDF_MIN_RELEASE,KDF_CAPACITY};
+    CHECK(!nrf54lm20a_dfu_init(&d,cfg));
+    put(p+12,KDF_MIN_RELEASE-1);put(p+16,KDF_MIN_RELEASE-1);
+    CHECK(!kdf_manifest_parse(p,sizeof(p),&i));
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d,&i,g,true)==-EPERM);
+    put(p+12,KDF_MIN_RELEASE);put(p+16,KDF_MIN_RELEASE);
+    CHECK(!kdf_manifest_parse(p,sizeof(p),&i));
+    CHECK(!nrf54lm20a_dfu_begin_version_change(&d,&i,g,true));
+    nrf54lm20a_dfu_cancel(&d);CHECK(!nrf54lm20a_dfu_cleanup(&d,true,true,true));
+    put(p+12,cfg.active_release);put(p+16,cfg.active_release);
+    CHECK(!kdf_manifest_parse(p,sizeof(p),&i));
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d,&i,g,true)==-EPERM);
+    put(p+12,cfg.active_release+1);put(p+16,cfg.active_release+1);
+    CHECK(!kdf_manifest_parse(p,sizeof(p),&i));
+    CHECK(!nrf54lm20a_dfu_begin_version_change(&d,&i,g,true));
+    puts("[USB_DFU_SELFTEST] PASS: upgrade/downgrade, same-version/floor guards, existing policy and chunk bounds");
     return 0;
 }

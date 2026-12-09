@@ -3,6 +3,10 @@
 #include "dfu_policy.h"
 #include <stddef.h>
 #define KDF_TARGET UINT32_C(0x4c4d3230)
+/* Earliest signed MCUboot DFU + KMP1/2/3 compatible release (0.2.5.14).
+ * This is a format/compatibility floor, NOT a monotonic security counter. */
+#define KDF_MIN_RELEASE UINT32_C(0x0002050e)
+#define KDF_FLAG_DOWNGRADE 64u
 #define KDF_HEADER 52u
 #define KDF_SIGNATURE 64u
 #define KDF_MANIFEST (KDF_HEADER+KDF_SIGNATURE)

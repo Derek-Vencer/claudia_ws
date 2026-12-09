@@ -40,19 +40,32 @@ static int require(struct nrf54lm20a_dfu_policy *d, enum nrf54lm20a_dfu_state st
     if (!gates(gate)) { nrf54lm20a_dfu_cancel(d); return -EACCES; }
     return 0;
 }
-int nrf54lm20a_dfu_begin(struct nrf54lm20a_dfu_policy *d, const struct nrf54lm20a_dfu_image *image,
-                       struct nrf54lm20a_dfu_gate gate, bool manifest_authenticated)
+static int begin(struct nrf54lm20a_dfu_policy *d, const struct nrf54lm20a_dfu_image *image,
+                 struct nrf54lm20a_dfu_gate gate, bool manifest_authenticated, bool allow_downgrade)
 {
     if (!d || !d->initialized || !image) return -EINVAL;
     if (d->state != NRF54LM20A_DFU_IDLE) return -EBUSY;
     if (!gates(gate) || !manifest_authenticated) return -EACCES;
-    if (image->target != d->cfg.target || image->release <= d->cfg.active_release ||
+    if (image->target != d->cfg.target || !image->release ||
+        image->release == d->cfg.active_release ||
+        (!allow_downgrade && image->release < d->cfg.active_release) ||
         image->security_counter < d->cfg.security_floor) return -EPERM;
     if (!image->size || image->size > d->cfg.staging_capacity) return -ERANGE;
     d->image = *image;
     d->written = 0;
     d->state = NRF54LM20A_DFU_RECEIVING;
     return 0;
+}
+int nrf54lm20a_dfu_begin(struct nrf54lm20a_dfu_policy *d, const struct nrf54lm20a_dfu_image *image,
+                       struct nrf54lm20a_dfu_gate gate, bool manifest_authenticated)
+{
+    return begin(d, image, gate, manifest_authenticated, false);
+}
+int nrf54lm20a_dfu_begin_version_change(struct nrf54lm20a_dfu_policy *d,
+    const struct nrf54lm20a_dfu_image *image, struct nrf54lm20a_dfu_gate gate,
+    bool manifest_authenticated)
+{
+    return begin(d, image, gate, manifest_authenticated, true);
 }
 int nrf54lm20a_dfu_prepare(struct nrf54lm20a_dfu_policy *d, struct nrf54lm20a_dfu_gate gate,
                          uint32_t offset, uint32_t len, uint32_t *token)

@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.16
+- Opt-in bidirectional signed USB DFU (upgrade/downgrade) with 0.2.5.14 compatibility floor, same-version rejection and DF status bit 6. Keep signatures, trial/confirm/revert, storage format and boot layout. Reject lab builds with MCUboot downgrade prevention enabled. Target and physical downgrade validation pending.
+
 ## v0.2.5.14
 - Add opt-in signed USB RawHID DFU lab, MCUboot offset-swap sysbuild, signed manifest and staged image SHA-256 verification, explicit trial/confirm/revert and private signing-key workflow. Preserve legacy direct-boot target and keymap/SOCD/macro storage. Target build and PCBA migration require validation.
 

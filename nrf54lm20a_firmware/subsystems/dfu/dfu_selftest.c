@@ -115,5 +115,35 @@ int nrf54lm20a_dfu_selftest(void)
     CHECK(nrf54lm20a_dfu_trial_decide(&img, &img, true, false, true, true, NRF54LM20A_DFU_HEALTH_PASS) == NRF54LM20A_DFU_HOLD);
     CHECK(nrf54lm20a_dfu_trial_decide(&img, &img, true, true, false, true, NRF54LM20A_DFU_HEALTH_FAIL) == NRF54LM20A_DFU_HOLD);
     CHECK(nrf54lm20a_dfu_trial_decide(&img, &img, true, true, true, false, NRF54LM20A_DFU_HEALTH_PASS) == NRF54LM20A_DFU_HOLD);
+    /* Independent bidirectional lab fixture; retain original upgrade-only tests. */
+    CHECK(nrf54lm20a_dfu_init(&d, cfg) == 0);
+    struct nrf54lm20a_dfu_image older = img;
+    older.release = 9;
+    CHECK(nrf54lm20a_dfu_begin(&d, &older, ok, true) == -EPERM);
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &older, ok, false) == -EACCES);
+    g = ok; g.storage_ok = false;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &older, g, true) == -EACCES);
+    bad = older; bad.target = 2;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &bad, ok, true) == -EPERM);
+    bad = older; bad.security_counter = 4;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &bad, ok, true) == -EPERM);
+    bad = older; bad.release = cfg.active_release;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &bad, ok, true) == -EPERM);
+    bad = older; bad.release = 0;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &bad, ok, true) == -EPERM);
+    bad = older; bad.size = cfg.staging_capacity + 1;
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &bad, ok, true) == -ERANGE);
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &older, ok, true) == 0);
+    CHECK(nrf54lm20a_dfu_prepare(&d, ok, 0, older.size, &token) == 0);
+    CHECK(nrf54lm20a_dfu_written(&d, ok, token, 0) == 0);
+    CHECK(nrf54lm20a_dfu_finish(&d, ok) == 0);
+    CHECK(nrf54lm20a_dfu_verified(&d, ok, &older, true) == 0);
+    CHECK(nrf54lm20a_dfu_request_test(&d, ok) == 0);
+    CHECK(nrf54lm20a_dfu_test_marked(&d, ok, 0) == 0);
+    CHECK(nrf54lm20a_dfu_reboot_check(&d, ok) == 0);
+    CHECK(nrf54lm20a_dfu_trial_decide(&older, &older, true, true, true, true, NRF54LM20A_DFU_HEALTH_PASS) == NRF54LM20A_DFU_CONFIRM_ELIGIBLE);
+    CHECK(nrf54lm20a_dfu_trial_decide(&older, &older, true, true, true, true, NRF54LM20A_DFU_HEALTH_FAIL) == NRF54LM20A_DFU_REVERT_REQUEST);
+    CHECK(nrf54lm20a_dfu_init(&d, cfg) == 0);
+    CHECK(nrf54lm20a_dfu_begin_version_change(&d, &img, ok, true) == 0);
     return 0;
 }

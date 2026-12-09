@@ -133,8 +133,9 @@ def build_package(key, directory, v):
     if any(ac.get(x)!="y" for x in required_app) or any(bc.get(x)!="y" for x in required_boot):
         raise ValueError("Unexpected app/MCUboot configuration")
     for cfg in (ac,bc):
-        if cfg.get("CONFIG_SOC_FLASH_NRF_RRAM_UICR")=="y" or cfg.get("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION")=="y":
-            raise ValueError("UICR / hardware counters must stay disabled")
+        if any(cfg.get(x)=="y" for x in ("CONFIG_SOC_FLASH_NRF_RRAM_UICR",
+                "CONFIG_MCUBOOT_DOWNGRADE_PREVENTION","CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION")):
+            raise ValueError("Lab requires UICR writes and MCUboot SW/HW downgrade prevention disabled")
     if ac.get("CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION") != ".".join(map(str,version(v)[:3]))+"+"+str(version(v)[3]):
         raise ValueError("Signing version mismatch")
     for cfg, name in ((ac,"CONFIG_MCUBOOT_SIGNATURE_KEY_FILE"),(bc,"CONFIG_BOOT_SIGNATURE_KEY_FILE")):
