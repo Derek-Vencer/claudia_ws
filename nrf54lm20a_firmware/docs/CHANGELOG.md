@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.17
+- Add optional Mod Tap two-keycode behavior with independent Click/Hold codes, configurable time and interrupt behavior, 128 overlay slots, verified persistent settings and reset. Keep existing KMP1/2/3 formats, USB descriptors and signed bidirectional DFU. Target validation pending.
+
 ## v0.2.5.16
 - Opt-in bidirectional signed USB DFU (upgrade/downgrade) with 0.2.5.14 compatibility floor, same-version rejection and DF status bit 6. Keep signatures, trial/confirm/revert, storage format and boot layout. Reject lab builds with MCUboot downgrade prevention enabled. Target and physical downgrade validation pending.
 

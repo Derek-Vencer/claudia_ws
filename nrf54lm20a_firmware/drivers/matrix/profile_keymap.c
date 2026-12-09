@@ -1,4 +1,5 @@
 #include "profile_keymap.h"
+#include "mod_tap.h"
 #include <errno.h>
 #include <string.h>
 /* Existing usage indexes 0..7 are stable; appended entries use the same
@@ -114,15 +115,30 @@ int km_set_active_layer(struct km_state *k,unsigned int layer)
 int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
               struct km_output *out,km_edge_fn emit)
 {
+    return km_update_modtap(k,frame,out,emit,0,0);
+}
+int km_update_modtap(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
+                     struct km_output *out,km_edge_fn emit,struct km_modtap *mt,uint32_t now_ms)
+{
     if(!k||!frame||!out||k->profile>=KM_PROFILES)return -EINVAL;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         if(frame->s[s]&~NRF54LM20A_MATRIX_R_MASK)return -ERANGE;
     struct nrf54lm20a_matrix_frame pending;
+    unsigned int new_keys=0;
+    if(mt){
+        mt->tap_count=0;
+        for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
+            uint32_t n=frame->s[s]&~k->previous.s[s];
+            while(n){++new_keys;n&=n-1u;}
+        }
+        km_mt_promote(mt,k,frame,now_ms,new_keys!=0);
+    }
     ++k->socd.epoch;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
         uint32_t gone=k->previous.s[s]&~frame->s[s];
         pending.s[s]=frame->s[s]&~k->previous.s[s];
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(gone&(UINT32_C(1)<<r)){
+            km_mt_up(mt,r,s,now_ms);
             if(emit)emit(r,s,false,k->held[s][r],k->profile,k->layers);
             k->held[s][r]=KM_NONE;
         }
@@ -136,6 +152,7 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
             for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
                 uint32_t bit=UINT32_C(1)<<r;
                 if(!(pending.s[s]&bit))continue;
+                if(km_mt_find(mt,k,r,s)>=0)continue;
                 km_action a=resolve(k,s,r);
                 if(a!=KM_LAYER(1)&&a!=KM_LAYER(2)&&!km_is_profile_action(a))continue;
                 pending.s[s]&=~bit;
@@ -149,7 +166,9 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
     }while(changed);
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(pending.s[s]&(UINT32_C(1)<<r)){
-            km_action a=resolve(k,s,r);k->held[s][r]=a;
+            int binding=km_mt_find(mt,k,r,s);
+            km_action a=binding>=0?km_mt_down(mt,(unsigned int)binding,r,s,now_ms,new_keys>1u):resolve(k,s,r);
+            k->held[s][r]=a;
             km_socd_latch(k,r,s);
             if(emit)emit(r,s,true,a,k->profile,k->layers);
         }

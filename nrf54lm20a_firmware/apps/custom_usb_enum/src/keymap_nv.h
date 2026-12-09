@@ -2,6 +2,7 @@
 #define NRF54LM20A_KEYMAP_NV_H
 #include "keymap_store.h"
 #include "macro_engine.h"
+#include "mod_tap.h"
 #define KM_NV_STATUS_GET 0x6au
 #define KM_NV_FACTORY_RESET 0x03u
 void km_nv_init(struct km_state *k);
@@ -12,6 +13,9 @@ void km_nv_macro_load(struct km_state *k,struct km_macro *m);
 int km_nv_macro_save(void *ctx,unsigned int index,const struct km_macro_slot *slot);
 void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32]);
 void km_nv_status(void);
+void km_nv_mt_load(const struct km_state *k,struct km_modtap *m);
+bool km_nv_mt_ready(void);
+int km_nv_mt_save(void *ctx,const struct km_mt_table *table);
 #if NRF54LM20A_USB_DFU
 bool km_nv_dfu_ready(void);
 int km_nv_dfu_read(uint8_t *data,size_t n);

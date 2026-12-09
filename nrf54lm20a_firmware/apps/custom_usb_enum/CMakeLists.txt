@@ -201,7 +201,7 @@ target_compile_definitions(app PRIVATE NRF54LM20A_KEYMAP_HID=$<BOOL:${NRF54LM20A
 if(NRF54LM20A_KEYMAP_HID)
   target_compile_definitions(app PRIVATE NRF54LM20A_PRIVATE_KEYMAP_HEADER=\"${private_map}\")
   target_sources(app PRIVATE src/keymap_hid_lab.c ../../drivers/matrix/matrix_filter.c
-      ../../drivers/matrix/profile_keymap.c ../../drivers/matrix/socd.c ../../drivers/matrix/profile_keymap_selftest.c)
+      ../../drivers/matrix/profile_keymap.c ../../drivers/matrix/socd.c ../../drivers/matrix/mod_tap.c ../../drivers/matrix/profile_keymap_selftest.c)
 endif()
 target_compile_definitions(app PRIVATE NRF54LM20A_RAW_API=$<BOOL:${NRF54LM20A_RAW_API}>)
 if(NRF54LM20A_RAW_API)

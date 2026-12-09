@@ -17,6 +17,7 @@
 #define SECTOR_SIZE 4096u
 #define RECORD_ID UINT32_C(0x4b4d0001)
 #define MACRO_ID(i) (UINT32_C(0x4d410001)+(i))
+#define MT_ID UINT32_C(0x4d540001)
 #define NV_PART DT_NODELABEL(storage_partition)
 BUILD_ASSERT(DT_SAME_NODE(DT_PARENT(DT_PARENT(NV_PART)),DT_NODELABEL(cpuapp_rram)));
 BUILD_ASSERT(PARTITION_OFFSET(storage_partition)==0x1f4000u);
@@ -45,6 +46,8 @@ static _Alignas(16) uint8_t verify[KM_STORE_SIZE];
 static _Alignas(16) uint8_t macro_record[KM_MACRO_RECORD_MAX];
 static struct km_macro_slot macro_read;
 static uint32_t max_epoch;
+static _Alignas(16) uint8_t mt_record[KM_MT_RECORD_SIZE];
+BUILD_ASSERT(KM_MT_RECORD_SIZE+256u<SECTOR_SIZE);
 BUILD_ASSERT(KM_MACRO_RECORD_MAX+256u<SECTOR_SIZE);
 /* Live data <= one map record + ten macro records; ZMS needs free GC sectors.
  * Only this main-loop owner uses the mounted filesystem. */
@@ -65,10 +68,9 @@ void km_nv_macro_load(struct km_state *k,struct km_macro *m)
     }
     nrf54lm20a_usb_debug_printf("[MACRO] INIT epoch=%u", (unsigned int)k->macro_epoch);
 }
-int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)
+static int ensure_epoch(struct km_state *k)
 {
-    struct km_state *k=ctx;
-    if(!k||!store.ready||store.blocked||i>=KM_MACRO_COUNT)return -EIO;
+    if(!k||!store.ready||store.blocked)return -EIO;
     if(!k->macro_epoch){
         if(max_epoch==UINT32_MAX)return -ERANGE;
         k->macro_epoch=max_epoch+1u;
@@ -77,6 +79,13 @@ int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)
         if(rc){k->macro_epoch=0;return rc;}
         max_epoch=k->macro_epoch;
     }
+    return 0;
+}
+int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)
+{
+    struct km_state *k=ctx;
+    if(i>=KM_MACRO_COUNT)return -EINVAL;
+    int rc_epoch=ensure_epoch(k);if(rc_epoch)return rc_epoch;
     int n=km_macro_encode(slot,i,k->macro_epoch,macro_record,sizeof(macro_record));
     if(n<0)return n;
     ssize_t rc=zms_write(&fs,MACRO_ID(i),macro_record,(size_t)n);
@@ -86,6 +95,39 @@ int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)
        zms_read(&fs,MACRO_ID(i),verify,(size_t)n)!=n||
        memcmp(verify,macro_record,(size_t)n))return -EIO;
     nrf54lm20a_usb_debug_printf("[MACRO] SAVE OK M%u count=%u epoch=%u",i+1,slot->count,(unsigned int)k->macro_epoch);
+    return 0;
+}
+void km_nv_mt_load(const struct km_state *k,struct km_modtap *m)
+{
+    if(!store.ready)return;
+    ssize_t n=zms_get_data_length(&fs,MT_ID);
+    if(n==-ENOENT)return;
+    uint32_t epoch=0;
+    if(n!=(ssize_t)sizeof(mt_record)||zms_read(&fs,MT_ID,mt_record,sizeof(mt_record))!=n||
+       km_mt_decode(&m->stage,&epoch,mt_record,sizeof(mt_record))){
+        nrf54lm20a_usb_debug_printf("[MODTAP] LOAD INVALID; explicit SET/CLEAR to repair");return;
+    }
+    if(epoch>max_epoch)max_epoch=epoch;
+    if(!store.blocked&&k->macro_epoch&&epoch==k->macro_epoch)m->config=m->stage;
+    nrf54lm20a_usb_debug_printf("[MODTAP] INIT epoch=%u match=%d",(unsigned int)epoch,(int)(epoch==k->macro_epoch));
+}
+bool km_nv_mt_ready(void)
+{
+    return store.ready&&!store.blocked&&!store.dirty&&!store.error;
+}
+int km_nv_mt_save(void *ctx,const struct km_mt_table *table)
+{
+    struct km_state *k=ctx;
+    if(!km_nv_mt_ready())return -EIO;
+    int rc=ensure_epoch(k);if(rc)return rc;
+    rc=km_mt_encode(table,k->macro_epoch,mt_record,sizeof(mt_record));if(rc)return rc;
+    ssize_t n=zms_write(&fs,MT_ID,mt_record,sizeof(mt_record));
+    if(n<0)return (int)n;
+    if(n&&n!=(ssize_t)sizeof(mt_record))return -EIO;
+    if(zms_get_data_length(&fs,MT_ID)!=(ssize_t)sizeof(mt_record)||
+       zms_read(&fs,MT_ID,verify,sizeof(mt_record))!=(ssize_t)sizeof(mt_record)||
+       memcmp(verify,mt_record,sizeof(mt_record)))return -EIO;
+    nrf54lm20a_usb_debug_printf("[MODTAP] SAVE OK epoch=%u",(unsigned int)k->macro_epoch);
     return 0;
 }
 static int read_record(uint8_t *data,size_t len)
@@ -158,6 +200,7 @@ void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32])
     sys_put_le32(store.writes,out+8);
     sys_put_le32((uint32_t)store.error,out+12);
     sys_put_le32((uint32_t)operation_rc,out+16);
+    out[20]='M';out[21]='T';out[22]=1;
 }
 void km_nv_status(void)
 {

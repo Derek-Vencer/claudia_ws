@@ -44,5 +44,8 @@ void km_reset(struct km_state *k);
 int km_set_active_layer(struct km_state *k, unsigned int layer);
 int km_update(struct km_state *k, const struct nrf54lm20a_matrix_frame *frame,
               struct km_output *out, km_edge_fn emit);
+struct km_modtap;
+int km_update_modtap(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
+                     struct km_output *out,km_edge_fn emit,struct km_modtap *mt,uint32_t now_ms);
 int km_selftest(void);
 #endif

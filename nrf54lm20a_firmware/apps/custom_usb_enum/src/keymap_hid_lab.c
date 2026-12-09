@@ -50,6 +50,7 @@ static bool raw_any=true;
 static int64_t last_activity;
 static struct km_state reset_state;
 static struct km_macro macro;
+static struct km_modtap modtap;
 static struct km_output physical_output;
 static bool storage_idle(void)
 {
@@ -102,6 +103,7 @@ void km_lab_reset(void)
 #if NRF54LM20A_KEYMAP_STORAGE
     raw_any=true;last_activity=k_uptime_get();
     km_macro_reset(&macro);memset(&physical_output,0,sizeof(physical_output));
+    km_mt_reset(&modtap);
 #endif
     km_reset(&keymap);
     memset(&last_suppressed,0,sizeof(last_suppressed));
@@ -131,6 +133,7 @@ int km_lab_init(void)
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
     km_macro_init(&macro);km_nv_macro_load(&keymap,&macro);
+    km_mt_init(&modtap);km_nv_mt_load(&keymap,&modtap);
 #endif
     km_lab_reset();return 0;
 }
@@ -144,13 +147,20 @@ void km_lab_fault(int rc)
     km_reset(&keymap);clear_reports();
 #if NRF54LM20A_KEYMAP_STORAGE
     km_macro_reset(&macro);memset(&physical_output,0,sizeof(physical_output));
+    km_mt_reset(&modtap);
 #endif
     nrf54lm20a_usb_debug_printf("[KEYMAP] FAULT rc=%d; release queued",rc);
 }
 static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned int p,unsigned int l)
 {
     ++changes;
-    if(a==KM_NONE&&down)++unknown;
+    if(a==KM_NONE&&down){
+#if NRF54LM20A_KEYMAP_STORAGE
+        if(!modtap.key[s][r].phase)++unknown;
+#else
+        ++unknown;
+#endif
+    }
     if(budget){--budget;nrf54lm20a_usb_debug_printf("[KEY_EVENT] %s R%u S%u P%u mask=%x action=%04x",
         down?"PRESS":"RELEASE",r,s,p+1,l,(unsigned int)a);}
     else ++omitted;
@@ -189,14 +199,23 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 #endif
     int rc=nrf54lm20a_debounce_update(&debounce,f,now_us);
     if(rc<0){km_lab_fault(rc);return;}
+#if NRF54LM20A_KEYMAP_STORAGE
+    if(!rc&&!modtap.pending)return;
+#else
     if(!rc)return;
+#endif
     struct km_output o;
     budget=8;
 #if NRF54LM20A_KEYMAP_STORAGE
     uint8_t before_profile=keymap.profile;
 #endif
     uint8_t before_layers=keymap.layers;
+#if NRF54LM20A_KEYMAP_STORAGE
+    uint32_t clicks=modtap.clicked,holds=modtap.held;
+    rc=km_update_modtap(&keymap,&debounce.stable,&o,edge,&modtap,k_uptime_get_32());
+#else
     rc=km_update(&keymap,&debounce.stable,&o,edge);
+#endif
     if(rc){km_lab_fault(rc);return;}
 #if NRF54LM20A_KEYMAP_STORAGE
     /* One dirty transition per actual final profile change, never on
@@ -216,6 +235,25 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     physical_output=o;km_macro_merge(&macro,&o);
 #endif
     output_reports(&o);
+#if NRF54LM20A_KEYMAP_STORAGE
+    /* Queue both reports for each Click. Never release a usage owned by
+     * another physical key or the macro engine. */
+    for(unsigned int i=0;i<modtap.tap_count&&!failed;++i){
+        unsigned int a=modtap.taps[i];
+        if(nrf54lm20a_key_pressed(&o.keys,(uint8_t)a)||DEPTH-used<2u){
+            ++modtap.skipped;continue;
+        }
+        struct km_output pulse=o;
+        pulse.keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
+        output_reports(&pulse);
+        if(!failed)output_reports(&o);
+        nrf54lm20a_usb_debug_printf("[MODTAP] PULSE action=%04x",a);
+    }
+    if(clicks!=modtap.clicked||holds!=modtap.held)
+        nrf54lm20a_usb_debug_printf("[MODTAP] click=%u hold=%u pending=%u late=%u skip=%u",
+            (unsigned int)modtap.clicked,(unsigned int)modtap.held,modtap.pending,
+            (unsigned int)modtap.late,(unsigned int)modtap.skipped);
+#endif
 }
 static void output_reports(const struct km_output *o)
 {
@@ -304,6 +342,7 @@ void km_lab_status(void)
         keymap.profile+1,keymap.layers,(int)armed,reason,used,faults,changes,unknown,omitted);
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_status();
+    nrf54lm20a_usb_debug_printf("[MODTAP] pending=%u click=%u hold=%u late=%u skip=%u",modtap.pending,(unsigned int)modtap.clicked,(unsigned int)modtap.held,(unsigned int)modtap.late,(unsigned int)modtap.skipped);
     nrf54lm20a_usb_debug_printf("[MACRO] active=%u step=%u start=%u done=%u cancel=%u skip=%u",macro.active,macro.pos,(unsigned int)macro.started,(unsigned int)macro.completed,(unsigned int)macro.cancelled,(unsigned int)macro.skipped);
 #endif
 #if NRF54LM20A_ENCODER_REMAP
@@ -321,6 +360,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             switch(q[1]){
             case 0x01:case RAW_API_PROFILE_GET:case RAW_API_LAYER_GET:
             case KM_NV_STATUS_GET:case 0x6b:case RAW_API_KEY_GET:case RAW_API_SOCD_GET:
+            case KM_MT_GET:case KM_MT_INFO:
             case KM_MACRO_CMD_INFO:case KM_MACRO_CMD_READ:break;
             case KM_MACRO_CMD_STATUS:if(len>=3&&q[2]==0)break;return -EBUSY;
             default:return -EBUSY;
@@ -341,6 +381,16 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+        if(q[1]>=KM_MT_GET&&q[1]<=KM_MT_INFO){
+            int rc=km_mt_api(&modtap,&keymap,q,len,out,storage_idle(),km_nv_mt_ready(),km_nv_mt_save,&keymap);
+            if(rc==1&&(q[1]==KM_MT_SET||q[1]==KM_MT_CLEAR))
+                nrf54lm20a_usb_debug_printf("[MODTAP] cmd=%02x slot=%u status=%u",q[1],out[4],out[5]);
+            return rc;
+        }
+        if(q[1]==RAW_API_SOCD_SET&&len>=12&&q[11]<KM_SOCD_DISABLE&&
+            (km_mt_conflict(&modtap.config,q+3)||km_mt_conflict(&modtap.config,q+7))){
+            memset(out,0,RAW_API_SIZE);out[0]=2;out[1]=q[1];out[2]=q[2];return 1;
+        }
         if(q[1]>=KM_MACRO_CMD_INFO&&q[1]<=KM_MACRO_CMD_STATUS){
             uint8_t active=macro.active;
             int rc=km_macro_api(&macro,q,len,out,storage_idle(),k_uptime_get(),km_nv_macro_save,&keymap);
@@ -375,7 +425,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
                 if(storage_idle()){
                     result=init_factory_map(&reset_state);
                     if(!result)result=km_nv_factory(&reset_state);
-                    if(!result){keymap=reset_state;km_macro_init(&macro);km_lab_reset();}
+                    if(!result){keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);km_lab_reset();}
                 }
             }
             km_nv_reply(&keymap,result,out);

@@ -81,3 +81,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Signed wired USB DFU lab v0.2.5.14](docs/USB_DFU_V02514.md)
 
 - [Bidirectional signed USB DFU v0.2.5.16](docs/USB_DFU_V02516.md)
+
+- [Mod Tap v0.2.5.17](docs/MOD_TAP_V02517.md)
