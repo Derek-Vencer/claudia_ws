@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.20
+- Add bounded static RGB frames, independent bank or full-board selection, 162 populated triplets, 1-25 percent PWM at GCC 4, all selected banks prepared/read back before activation, 60-second static timeout, explicit Off and RS01 capability. Keep RG01 single-pixel diagnostics and tracked overlay. Host mapping scan reuses the verified pixel protocol. Target and electrical validation pending.
+
 ## v0.2.5.19
 - Low-current RGB bring-up: CHROMA 216/108 I2C register plans, candidate address probe, shared SDB safety, one pixel with readback, 15-second timeout and explicit off. Signed keyboard DFU builds automatically include the tracked RGB overlay; no manual private RGB overlay is needed. RGB can be disabled explicitly; non-DFU roles remain unchanged. No changes to persistent formats, signed DFU or normal keyboard role; target and electrical tests pending.
 

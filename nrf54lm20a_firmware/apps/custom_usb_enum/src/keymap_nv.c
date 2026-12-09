@@ -238,6 +238,7 @@ void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32])
     out[23]='T';out[24]='G';out[25]=1;
 #if NRF54LM20A_RGB_LAB
     out[26]='R';out[27]='G';out[28]=1;
+    out[29]='R';out[30]='S';out[31]=1;
 #endif
 }
 void km_nv_status(void)

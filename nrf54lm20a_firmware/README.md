@@ -85,3 +85,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Mod Tap v0.2.5.17](docs/MOD_TAP_V02517.md)
 
 - [Toggle Key v0.2.5.18](docs/TOGGLE_KEY_V02518.md)
+
+- [Static RGB v0.2.5.20](docs/RGB_LIGHTING_V02520.md)

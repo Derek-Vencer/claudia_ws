@@ -17,7 +17,8 @@ static const struct gpio_dt_spec sdb=GPIO_DT_SPEC_GET(NODE,enable_gpios);
 static const uint8_t addresses[]={DT_PROP_BY_IDX(NODE,addresses,0),DT_PROP_BY_IDX(NODE,addresses,1),
     DT_PROP_BY_IDX(NODE,addresses,2),DT_PROP_BY_IDX(NODE,addresses,3)};
 enum {IDLE,PROBING,RESETTING,PROGRAMMING,LIT,FAULT};
-static bool configured,ready,link_up,dark=true,only_probe;
+static bool configured,ready,link_up,dark=true,only_probe,static_mode,activating;
+static uint8_t scope,brightness,work_chip;
 static uint8_t state,ack,media,chip,sw,group,r,g,b,probe_idx,reset_idx;
 static size_t pos;
 static struct chroma_plan plan,reset;
@@ -34,8 +35,11 @@ static int power(bool on)
 void rgb_lab_off(void)
 {
     if(!configured)return;
+    bool was_active=!dark||busy_state()||state==LIT;
     int rc=dark?0:power(false);
     state=rc?FAULT:IDLE;last_rc=rc;deadline=0;
+    static_mode=false;scope=brightness=0;
+    if(was_active)nrf54lm20a_usb_debug_printf("[RGB] OFF rc=%d",rc);
 }
 bool rgb_lab_quiet(void){return dark&&!busy_state()&&state!=LIT;}
 static void fail(int rc)
@@ -62,6 +66,18 @@ void rgb_lab_init(void)
     nrf54lm20a_usb_debug_printf("[RGB] READY; output off; GCC cap=%u",CHROMA_GCC_LAB);
 }
 static uint8_t address(unsigned int i){return i<2?addresses[i]:media;}
+static uint8_t selected_from(unsigned int start)
+{
+    for(unsigned int i=start;i<3u;++i)if(scope&(1u<<i))return (uint8_t)i;
+    return 3;
+}
+static int static_next_plan(void)
+{
+    pos=0;
+    if(work_chip>=3u)return -EINVAL;
+    return activating?chroma_static_enable_plan(&plan,work_chip):
+        chroma_static_plan(&plan,work_chip,r,g,b,brightness);
+}
 static int execute(uint8_t a,const struct chroma_op *o)
 {
     uint8_t data[2]={o->reg,o->value};
@@ -82,7 +98,10 @@ void rgb_lab_service(bool link,bool idle,bool locked)
     }
     int64_t now=k_uptime_get();
     if(state==LIT){
-        if(now>=deadline)rgb_lab_off();
+        if(now>=deadline){
+            nrf54lm20a_usb_debug_printf("[RGB] TIMEOUT mode=%u",static_mode?1u:0u);
+            rgb_lab_off();
+        }
         return;
     }
     if(!busy_state())return;
@@ -99,6 +118,8 @@ void rgb_lab_service(bool link,bool idle,bool locked)
             nrf54lm20a_usb_debug_printf("[RGB] PROBE ack=%02x media=%02x rc=%d",ack,media,rc);
             if(rc){fail(rc);return;}
             if(only_probe){state=IDLE;last_rc=0;return;}
+            /* Uniform frames use the address verified on the physical board. */
+            if(static_mode&&media!=addresses[3]){fail(-ENODEV);return;}
             state=RESETTING;reset_idx=0;pos=0;
         }
     }else if(state==RESETTING){
@@ -107,16 +128,34 @@ void rgb_lab_service(bool link,bool idle,bool locked)
         if(++pos==reset.count){
             pos=0;
             if(++reset_idx==3){
+                if(static_mode){
+                    activating=false;work_chip=selected_from(0);
+                    rc=static_next_plan();if(rc){fail(rc);return;}
+                }
                 rc=power(true);if(rc){fail(rc);return;}
                 state=PROGRAMMING;deadline=now+10;
             }
         }
     }else if(state==PROGRAMMING){
-        int rc=execute(address(chip),&plan.ops[pos]);
+        int rc=execute(address(static_mode?work_chip:chip),&plan.ops[pos]);
         if(rc){fail(rc);return;}
         if(++pos==plan.count){
-            state=LIT;deadline=k_uptime_get()+15000;
-            nrf54lm20a_usb_debug_printf("[RGB] LIT chip=%u SW=%u group=%u rgb=%u,%u,%u",chip,sw,group,r,g,b);
+            if(static_mode){
+                work_chip=selected_from((unsigned int)work_chip+1u);
+                if(work_chip>=3u&&!activating){
+                    activating=true;work_chip=selected_from(0);
+                }
+                if(work_chip<3u){
+                    rc=static_next_plan();if(rc)fail(rc);
+                    return;
+                }
+                state=LIT;deadline=k_uptime_get()+60000;
+                nrf54lm20a_usb_debug_printf("[RGB] STATIC scope=%u pixels=%u pct=%u rgb=%u,%u,%u",
+                    scope,chroma_static_count(scope),brightness,r,g,b);
+            }else{
+                state=LIT;deadline=k_uptime_get()+15000;
+                nrf54lm20a_usb_debug_printf("[RGB] LIT chip=%u SW=%u group=%u rgb=%u,%u,%u",chip,sw,group,r,g,b);
+            }
         }
     }
 }
@@ -126,6 +165,11 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
     out[5]=(ready?1u:0u)|(dark?2u:0u)|(busy_state()?4u:0u)|(state==LIT?8u:0u);
     out[6]=ack;out[7]=media;out[8]=chip;out[9]=sw;out[10]=group;
     out[11]=r;out[12]=g;out[13]=b;out[14]=CHROMA_GCC_LAB;
+    if(static_mode){
+        out[8]=255;out[9]=scope;out[10]=brightness;out[15]=1;
+        sys_put_le16((uint16_t)chroma_static_count(scope),out+28);
+    }
+    out[30]=CHROMA_STATIC_MAX_PERCENT;
     sys_put_le32((uint32_t)rc,out+16);sys_put_le32((uint32_t)last_rc,out+20);
     if(state==LIT){
         int64_t remaining=deadline-k_uptime_get();
@@ -134,7 +178,7 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
 }
 int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locked)
 {
-    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_OFF)return -EINVAL;
+    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_STATIC)return -EINVAL;
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){
@@ -142,12 +186,16 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
     }else if(!ready)rc=-ENODEV;
     else if(!link_up||!idle||locked||busy_state())rc=-EBUSY;
     else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;
+    else if(cmd==RGB_STATIC&&(len<7||!chroma_static_count(q[2])||
+            chroma_static_plan(&plan,0,q[3],q[4],q[5],q[6])))rc=-EINVAL;
     else{
         rgb_lab_off();
         if(!dark)rc=last_rc?last_rc:-EIO;
         else{
             only_probe=cmd==RGB_PROBE;ack=media=probe_idx=0;last_rc=0;
-            if(!only_probe){chip=q[2];sw=q[3];group=q[4];r=q[5];g=q[6];b=q[7];}
+            if(cmd==RGB_STATIC){
+                static_mode=true;scope=q[2];r=q[3];g=q[4];b=q[5];brightness=q[6];
+            }else if(cmd==RGB_PIXEL){chip=q[2];sw=q[3];group=q[4];r=q[5];g=q[6];b=q[7];}
             state=PROBING;deadline=k_uptime_get()+10;
         }
     }

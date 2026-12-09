@@ -55,6 +55,29 @@ int main(void)
     CHECK(chroma_pixel_plan(&p,6,7,1,1,1,1)<0&&!p.count);
     CHECK(chroma_pixel_plan(&p,12,1,7,1,1,1)<0&&!p.count);
     CHECK(chroma_pixel_plan(&p,12,1,1,0,0,0)<0&&!p.count);
+    CHECK(chroma_static_count(1)==66&&chroma_static_count(2)==64&&chroma_static_count(4)==32);
+    CHECK(chroma_static_count(7)==162&&!chroma_static_count(0)&&!chroma_static_count(8));
+    CHECK(!chroma_static_populated(2,2,3)&&!chroma_static_populated(2,4,3));
+    CHECK(!chroma_static_populated(3,1,1)&&!chroma_static_populated(2,7,1));
+    for(unsigned int chip=0;chip<3;++chip){
+        unsigned int switches=chip==2u?6u:12u;
+        for(unsigned int percent=1;percent<=25;++percent){
+            memset(regs,0xff,sizeof(regs));CHECK(!simulate(&reset,regs));
+            CHECK(!chroma_static_plan(&p,chip,255,128,64,(uint8_t)percent)&&p.count<=CHROMA_MAX_OPS);
+            CHECK(!simulate(&p,regs)&&regs[1][0x60]==(chip==2u?0xb2:2)&&regs[1][0x61]==4);
+            const unsigned int bgr[]={64,128,255};
+            for(unsigned int cs=1;cs<=18;++cs)for(unsigned int sw=1;sw<=switches;++sw){
+                unsigned int v=chroma_static_populated(chip,sw,(cs-1u)/3u+1u)?(bgr[(cs-1u)%3u]*percent+50u)/100u:0;
+                CHECK(!chroma_pwm_location(switches,sw,cs,&page,&reg)&&regs[page][reg]==v&&v<=64);
+            }
+            CHECK(!chroma_static_enable_plan(&p,chip)&&!simulate(&p,regs)&&regs[1][0x60]==(chip==2u?0xb3:3));
+        }
+    }
+    CHECK(chroma_static_plan(&p,0,255,255,255,26)<0&&!p.count);
+    CHECK(chroma_static_plan(&p,3,255,255,255,10)<0&&!p.count);
+    CHECK(chroma_static_plan(&p,0,0,0,0,10)<0&&!p.count);
+    CHECK(chroma_static_plan(&p,0,255,0,0,0)<0&&!p.count);
+    puts("[RGB_STATIC_SELFTEST] PASS: 162 mapped positions, all PWM/readback, shutdown/enable split, brightness cap, exclusions");
     puts("[RGB_SELFTEST] PASS: CHROMA 216/108 PWM page/stride, BGR, fixed current cap, reset/readback, address ambiguity");
     return 0;
 }
