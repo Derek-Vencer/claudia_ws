@@ -124,12 +124,9 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
     if(budget){--budget;nrf54lm20a_usb_debug_printf("[KEY_EVENT] %s R%u S%u P%u mask=%x action=%04x",
         down?"PRESS":"RELEASE",r,s,p+1,l,(unsigned int)a);}
     else ++omitted;
-    if(down&&a==KM_PROFILE_NEXT){
-        nrf54lm20a_usb_debug_printf("[PROFILE] active=%u",p+1);
-#if NRF54LM20A_KEYMAP_STORAGE
-        km_nv_changed();
-#endif
-    }
+    if(down&&km_is_profile_action(a))
+        nrf54lm20a_usb_debug_printf("[PROFILE] KEY active=%u action=%04x mask=%x",
+            p+1,(unsigned int)a,l);
 }
 void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 {
@@ -159,8 +156,20 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     if(!rc)return;
     struct km_output o;
     budget=8;
+#if NRF54LM20A_KEYMAP_STORAGE
+    uint8_t before_profile=keymap.profile;
+#endif
+    uint8_t before_layers=keymap.layers;
     rc=km_update(&keymap,&debounce.stable,&o,edge);
     if(rc){km_lab_fault(rc);return;}
+#if NRF54LM20A_KEYMAP_STORAGE
+    /* One dirty transition per actual final profile change, never on
+     * a redundant direct selection or a momentary layer action. */
+    if(keymap.profile!=before_profile)km_nv_changed();
+#endif
+    if(keymap.layers!=before_layers)
+        nrf54lm20a_usb_debug_printf("[LAYER] KEY P%u active=%u mask=%x",
+            keymap.profile+1,(keymap.layers&4u)?2u:(keymap.layers&2u)?1u:0u,keymap.layers);
     uint16_t old_usage=(uint16_t)(wanted_m[1]|((uint16_t)wanted_m[2]<<8));
     uint16_t usage=km_consumer_select(o.media,old_usage);
     uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={

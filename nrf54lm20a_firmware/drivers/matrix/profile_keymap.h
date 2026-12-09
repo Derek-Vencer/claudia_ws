@@ -12,6 +12,7 @@
 #define KM_MEDIA_REPORT_ID 2u
 #define KM_LAYER(n) (0x2000u | (n))
 #define KM_PROFILE_NEXT 0x3000u
+#define KM_PROFILE_SELECT(n) (0x3000u | (n))
 #define KM_LOCAL(n) (0x4000u | (n))
 typedef uint16_t km_action;
 typedef km_action km_layers[KM_LAYERS][NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
@@ -27,6 +28,7 @@ typedef void (*km_edge_fn)(unsigned int r, unsigned int s, bool down,
 int km_init(struct km_state *k, const km_layers defaults);
 int km_init_profiles(struct km_state *k, const km_layers defaults[KM_PROFILES]);
 bool km_action_valid(km_action a,unsigned int layer);
+bool km_is_profile_action(km_action a);
 /* Shared consumer action table. Bits 0..5 retain existing meanings. */
 int km_consumer_bit(km_action a);
 /* One 16-bit Consumer usage at a time, retain the current usage while held. */

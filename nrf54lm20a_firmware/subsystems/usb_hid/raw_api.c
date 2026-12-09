@@ -30,6 +30,7 @@ int raw_api_dispatch(struct km_state *k,const char *version,
         out[6]='L';out[7]='Y';out[8]=1;out[9]=k->forced_layer;
         out[19]='C';out[20]='C';out[21]=1; /* existing brightness capability */
         out[22]='C';out[23]='M';out[24]=1; /* extended Consumer action table */
+        out[25]='P';out[26]='C';out[27]=1; /* direct profile key actions */
         return 1;
     case RAW_API_LAYER_SET:
         if(len<3)return -EINVAL;

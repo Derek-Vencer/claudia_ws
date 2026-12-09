@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11.4
+- Add native direct Profile 1/2/3 remap (3001/3002/3003), retain Profile Cycle 3000 and momentary Fn 2001/Fn_1 2002; advertise PC01, save actual profile changes only, report physical layer transitions, add host coverage. No descriptor or storage schema changes. Physical key and target tests pending.
+
 ## v0.2.5.11.3
 - Extend Consumer remap from eight to 28 actions (QMK Consumer set plus explicit Internet Browser launch), for physical keys and rotary directions. Widen only runtime Consumer mask to 32 bits. Preserve 16-bit HID array, API/storage encoding, descriptor and private factory defaults. Advertise CM01 while retaining CC01. Add multi-byte usage, arbitration and storage/API tests. Target/OS validation pending.
 

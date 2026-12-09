@@ -26,11 +26,15 @@ uint16_t km_consumer_select(uint32_t mask,uint16_t previous)
         if(mask&(UINT32_C(1)<<i))return consumer_usages[i];
     return 0;
 }
+bool km_is_profile_action(km_action a)
+{
+    return a>=KM_PROFILE_NEXT&&a<=KM_PROFILE_SELECT(KM_PROFILES);
+}
 static bool valid(km_action a)
 {
     return a == KM_NONE || a == KM_TRANSPARENT || (a >= 4 && a <= 0xe7) ||
            km_consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
-           a == KM_PROFILE_NEXT || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
+           km_is_profile_action(a) || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
 }
 bool km_action_valid(km_action a,unsigned int layer)
 {
@@ -132,10 +136,11 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
                 uint32_t bit=UINT32_C(1)<<r;
                 if(!(pending.s[s]&bit))continue;
                 km_action a=resolve(k,s,r);
-                if(a!=KM_LAYER(1)&&a!=KM_LAYER(2)&&a!=KM_PROFILE_NEXT)continue;
+                if(a!=KM_LAYER(1)&&a!=KM_LAYER(2)&&!km_is_profile_action(a))continue;
                 pending.s[s]&=~bit;
                 k->held[s][r]=a;
                 if(a==KM_PROFILE_NEXT)k->profile=(uint8_t)((k->profile+1u)%KM_PROFILES);
+                else if(km_is_profile_action(a))k->profile=(uint8_t)(a-KM_PROFILE_SELECT(1));
                 layers(k);
                 if(emit)emit(r,s,true,a,k->profile,k->layers);
                 changed=true;
