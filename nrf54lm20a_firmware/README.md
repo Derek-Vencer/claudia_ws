@@ -65,3 +65,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Profile and keymap RRAM storage v0.2.5.11](docs/KEYMAP_STORAGE_V02511.md)
 
 - [Keyboard Test API lab v0.2.5.11.1](docs/KEYBOARD_TEST_V02511_1.md)
+
+- [Consumer and display remap v0.2.5.11.2](docs/CONSUMER_REMAP_V02511_2.md)

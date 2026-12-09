@@ -29,8 +29,10 @@ const uint8_t km_hid_descriptor[]={
     0x05,0x08,0x19,0x01,0x29,0x05,0x75,0x01,0x95,0x05,0x91,0x02,
     0x75,0x03,0x95,0x01,0x91,0x03,0xc0,
     0x05,0x0c,0x09,0x01,0xa1,0x01,0x85,0x02,
-    0x15,0x00,0x25,0x01,0x09,0xb5,0x09,0xb6,0x09,0xcd,0x09,0xe2,0x09,0xe9,0x09,0xea,
-    0x75,0x01,0x95,0x06,0x81,0x02,0x75,0x02,0x95,0x01,0x81,0x03,0xc0
+    /* Windows-compatible Consumer Control array: 16-bit usage, zero=release.
+     * Report ID 2 is unchanged; the payload is now two bytes LE. */
+    0x15,0x00,0x26,0xff,0x03,0x19,0x00,0x2a,0xff,0x03,
+    0x75,0x10,0x95,0x01,0x81,0x00,0xc0
 };
 const uint16_t km_hid_descriptor_size=sizeof(km_hid_descriptor);
 #define DEPTH 32u
@@ -159,7 +161,10 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     budget=8;
     rc=km_update(&keymap,&debounce.stable,&o,edge);
     if(rc){km_lab_fault(rc);return;}
-    uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={2,o.media};
+    uint16_t old_usage=(uint16_t)(wanted_m[1]|((uint16_t)wanted_m[2]<<8));
+    uint16_t usage=km_consumer_select(o.media,old_usage);
+    uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={
+        KM_MEDIA_REPORT_ID,(uint8_t)usage,(uint8_t)(usage>>8)};
     rc=nrf54lm20a_nkro_encode(&o.keys,kb+1);
     if(rc){km_lab_fault(rc);return;}
     if(memcmp(kb,wanted_k,sizeof(kb))){
@@ -169,6 +174,7 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     if(memcmp(media,wanted_m,sizeof(media))){
         if(!add(media,sizeof(media))){km_lab_fault(-ENOSPC);return;}
         memcpy(wanted_m,media,sizeof(media));
+        nrf54lm20a_usb_debug_printf("[CONSUMER] queued usage=%04x",(unsigned int)usage);
     }
 }
 #if NRF54LM20A_ENCODER_REMAP

@@ -11,7 +11,7 @@ bool km_rotary_valid(km_action a,unsigned int layer);
 km_action km_rotary_resolve(const struct km_state *k,unsigned int index,int step);
 bool km_rotary_defaults_ok(const struct km_state *k);
 /* Build one press snapshot from an unchanged keyboard/consumer base.
- * Return 30 or 2 for a pulse, 0 for NONE/already held, negative for invalid.
+ * Return 30 or KM_MEDIA_REPORT_SIZE for a pulse, 0 for NONE/held, negative for invalid.
  * Caller queues the corresponding unchanged base as its release. */
-int km_rotary_press(km_action a,const uint8_t kb[30],const uint8_t media[2],uint8_t out[30]);
+int km_rotary_press(km_action a,const uint8_t kb[30],const uint8_t media[KM_MEDIA_REPORT_SIZE],uint8_t out[30]);
 #endif

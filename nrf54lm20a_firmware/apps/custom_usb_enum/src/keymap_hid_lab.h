@@ -1,9 +1,9 @@
 #ifndef NRF54LM20A_KEYMAP_HID_LAB_H
 #define NRF54LM20A_KEYMAP_HID_LAB_H
 #include "matrix_scan.h"
+#include "profile_keymap.h"
 #include <stddef.h>
 #define KM_KBD_REPORT_SIZE 30u
-#define KM_MEDIA_REPORT_SIZE 2u
 extern const uint8_t km_hid_descriptor[];
 extern const uint16_t km_hid_descriptor_size;
 int km_lab_init(void);

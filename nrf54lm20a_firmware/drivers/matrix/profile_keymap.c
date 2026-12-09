@@ -1,22 +1,27 @@
 #include "profile_keymap.h"
 #include <errno.h>
 #include <string.h>
-static int consumer_bit(km_action a)
+static const uint16_t consumer_usages[8]={0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70};
+int km_consumer_bit(km_action a)
 {
-    switch (a) {
-    case KM_CONSUMER(0xb5): return 0;
-    case KM_CONSUMER(0xb6): return 1;
-    case KM_CONSUMER(0xcd): return 2;
-    case KM_CONSUMER(0xe2): return 3;
-    case KM_CONSUMER(0xe9): return 4;
-    case KM_CONSUMER(0xea): return 5;
-    default: return -1;
+    for(unsigned int i=0;i<8u;++i)
+        if(a==KM_CONSUMER(consumer_usages[i]))return (int)i;
+    return -1;
+}
+uint16_t km_consumer_select(uint8_t mask,uint16_t previous)
+{
+    if(previous){
+        for(unsigned int i=0;i<8u;++i)
+            if(consumer_usages[i]==previous&&(mask&(1u<<i)))return previous;
     }
+    for(unsigned int i=0;i<8u;++i)
+        if(mask&(1u<<i))return consumer_usages[i];
+    return 0;
 }
 static bool valid(km_action a)
 {
     return a == KM_NONE || a == KM_TRANSPARENT || (a >= 4 && a <= 0xe7) ||
-           consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
+           km_consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
            a == KM_PROFILE_NEXT || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
 }
 bool km_action_valid(km_action a,unsigned int layer)
@@ -138,7 +143,7 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
             km_action a=k->held[s][r];
             if(a>=4&&a<=0xe7)out->keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
-            int b=consumer_bit(a);
+            int b=km_consumer_bit(a);
             if(b>=0)out->media|=(uint8_t)(1u<<b);
         }
     k->previous=*frame;

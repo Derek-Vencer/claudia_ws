@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11.2
+- Extend native consumer remap with display brightness increment/decrement, use a single 16-bit Consumer Control array (ID 2, 3 bytes including ID), share usage table with rotary pulses, advertise CC01 in profile GET. Existing keymap/storage format and other HID interfaces unchanged; bcdDevice 0261. Target/OS validation pending.
+
 ## v0.2.5.11.1
 - Add opt-in encoder rotation remap and physical test snapshot API; existing storage record, physical map and USB descriptors unchanged. Reduce flash driver log level. Target/PCBA validation pending.
 

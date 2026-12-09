@@ -31,5 +31,23 @@ int km_selftest(void)
     f.s[0]=4;CHECK(!km_update(&k,&f,&o,0)&&k.profile==2);
     f.s[0]=0;CHECK(!km_update(&k,&f,&o,0));
     f.s[0]=4;CHECK(!km_update(&k,&f,&o,0)&&k.profile==0);
+    /* Eight native consumer codes: verify all press/release masks and
+     * single-usage selection. Retain held usage on simultaneous presses. */
+    static const uint16_t usages[8]={0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70};
+    for(unsigned int i=0;i<8;++i){
+        CHECK(km_consumer_bit(KM_CONSUMER(usages[i]))==(int)i);
+        CHECK(!km_set(&k,0,0,0,i,KM_CONSUMER(usages[i])));
+    }
+    for(unsigned int i=0;i<8;++i){
+        f.s[0]=1u<<i;
+        CHECK(!km_update(&k,&f,&o,0)&&o.media==(1u<<i));
+        CHECK(km_consumer_select(o.media,0)==usages[i]);
+        f.s[0]=0;CHECK(!km_update(&k,&f,&o,0)&&!o.media);
+    }
+    CHECK(km_consumer_select(0,0xe9)==0);
+    CHECK(km_consumer_select(0x90,0x70)==0x70);
+    CHECK(km_consumer_select(0x10,0x70)==0xe9);
+    CHECK(km_consumer_select(0xc0,0)==0x6f);
+    CHECK(km_consumer_bit(0x106e)<0);
     return 0;
 }

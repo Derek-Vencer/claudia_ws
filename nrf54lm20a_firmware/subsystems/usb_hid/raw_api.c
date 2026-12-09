@@ -28,6 +28,7 @@ int raw_api_dispatch(struct km_state *k,const char *version,
         out[2]=(k->layers&4u)?2u:(k->layers&2u)?1u:0u;
         out[3]='K';out[4]='M';out[5]=1; /* existing extension marker */
         out[6]='L';out[7]='Y';out[8]=1;out[9]=k->forced_layer;
+        out[19]='C';out[20]='C';out[21]=1; /* expanded consumer capability */
         return 1;
     case RAW_API_LAYER_SET:
         if(len<3)return -EINVAL;

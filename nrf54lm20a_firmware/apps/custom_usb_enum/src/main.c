@@ -324,7 +324,7 @@ static int usb_start(void)
      * This lab exposes independent HID interface(s), with no IAD.
      * Class is defined by the interface descriptor, not the device. */
     CHECK_STEP(usbd_device_set_code_triple(&enum_usbd, USBD_SPEED_FS, 0, 0, 0));
-    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0260));
+    CHECK_STEP(usbd_device_set_bcd_device(&enum_usbd, 0x0261));
 #if NRF54LM20A_USB_ENUM_HS
     if (usbd_caps_speed(&enum_usbd) != USBD_SPEED_HS) {
         printk("[USB] HS requested but controller lacks HS capability\n");
@@ -348,7 +348,7 @@ static int usb_start(void)
 #if NRF54LM20A_RAW_API
     CHECK_STEP(usbd_register_class(&enum_usbd, RAW_API_CLASS, USBD_SPEED_FS, 1));
 #endif
-    printk("[USB] class=00/00/00 bcdDevice=0260 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
+    printk("[USB] class=00/00/00 bcdDevice=0261 kbd_poll_us=1000 debug=%d\n", NRF54LM20A_USB_DEBUG);
     usbd_self_powered(&enum_usbd, false);
     CHECK_STEP(usbd_msg_register_cb(&enum_usbd, usb_msg));
     CHECK_STEP(usbd_init(&enum_usbd));

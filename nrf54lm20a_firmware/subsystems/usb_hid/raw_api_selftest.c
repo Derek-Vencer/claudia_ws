@@ -82,6 +82,17 @@ int raw_api_selftest(void)
     frame.s[0]=0;CHECK(!km_update(&k,&frame,&o,0)&&k.layers==1);
     q[2]=2;CHECK(raw_api_dispatch(&k,"x",q,3,out)==0&&k.layers==7);
     km_reset(&k);CHECK(k.forced_layer==KM_LAYER_AUTO&&k.layers==1&&k.map[2][2][0][0]==12);
+    /* Extended Consumer codes survive FA62/70 unchanged. */
+    q[1]=RAW_API_KEY_SET;q[2]=2;q[3]=1;q[4]=1;q[5]=3;q[6]=0x10;q[7]=0x6f;
+    CHECK(raw_api_dispatch(&k,"x",q,8,out)==0);
+    q[1]=RAW_API_KEY_GET;
+    CHECK(raw_api_dispatch(&k,"x",q,6,out)==1&&out[4]==0x10&&out[5]==0x6f);
+    q[1]=RAW_API_KEY_SET;q[4]=16;q[5]=2;q[7]=0x70;
+    CHECK(raw_api_dispatch(&k,"x",q,8,out)==0);
+    q[1]=RAW_API_KEY_GET;
+    CHECK(raw_api_dispatch(&k,"x",q,6,out)==1&&out[4]==0x10&&out[5]==0x70);
+    q[1]=RAW_API_PROFILE_GET;
+    CHECK(raw_api_dispatch(&k,"x",q,2,out)==1&&out[19]=='C'&&out[20]=='C'&&out[21]==1);
     q[1]=0x03;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     q[0]=0;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     return 0;

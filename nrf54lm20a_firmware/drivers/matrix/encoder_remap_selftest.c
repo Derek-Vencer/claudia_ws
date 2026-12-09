@@ -18,13 +18,21 @@ int main(void)
     k.profile=1;CHECK(!km_set_active_layer(&k,0)&&km_rotary_resolve(&k,1,-1)==KM_CONSUMER(0xea));
     CHECK(!km_rotary_valid(KM_LAYER(1),0)&&!km_rotary_valid(KM_PROFILE_NEXT,1));
     CHECK(!km_rotary_valid(KM_TRANSPARENT,0)&&km_rotary_valid(KM_TRANSPARENT,1));
-    uint8_t kb[30]={1,2,1},m[2]={2,4},out[30];
+    uint8_t kb[30]={1,2,1},m[KM_MEDIA_REPORT_SIZE]={2,0,0},out[30];
     CHECK(km_rotary_press(5,kb,m,out)==30&&out[1]==2&&out[2]==3&&kb[2]==1);
     CHECK(km_rotary_press(4,kb,m,out)==0);
     CHECK(km_rotary_press(0xe0,kb,m,out)==30&&out[1]==3&&kb[1]==2);
     CHECK(km_rotary_press(0xdf,kb,m,out)==30&&out[29]==8);
-    CHECK(km_rotary_press(KM_CONSUMER(0xe9),kb,m,out)==2&&out[0]==2&&out[1]==20&&m[1]==4);
+    static const uint16_t usages[8]={0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70};
+    for(unsigned int i=0;i<8;++i){
+        CHECK(km_rotary_valid(KM_CONSUMER(usages[i]),0));
+        CHECK(km_rotary_press(KM_CONSUMER(usages[i]),kb,m,out)==KM_MEDIA_REPORT_SIZE);
+        CHECK(out[0]==2&&out[1]==(uint8_t)usages[i]&&out[2]==0&&m[1]==0&&m[2]==0);
+    }
+    m[1]=0xcd;
     CHECK(km_rotary_press(KM_CONSUMER(0xcd),kb,m,out)==0);
+    CHECK(km_rotary_press(KM_CONSUMER(0x6f),kb,m,out)==0);
+    CHECK(m[1]==0xcd&&m[2]==0);
     CHECK(km_rotary_press(KM_PROFILE_NEXT,kb,m,out)<0);
     puts("[ENCODER_REMAP_SELFTEST] PASS");return 0;
 }
