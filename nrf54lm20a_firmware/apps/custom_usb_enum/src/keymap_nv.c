@@ -36,8 +36,8 @@ static int read_record(uint8_t *data,size_t len)
 {
     ssize_t n=zms_get_data_length(&fs,RECORD_ID);
     if(n<0)return (int)n;
-    if((size_t)n!=len)return -EINVAL;
-    return (int)zms_read(&fs,RECORD_ID,data,len);
+    if((n!=(ssize_t)KM_STORE_V1_SIZE&&n!=(ssize_t)KM_STORE_SIZE)||(size_t)n>len)return -EINVAL;
+    return (int)zms_read(&fs,RECORD_ID,data,(size_t)n);
 }
 static int write_record(const uint8_t *data,size_t len)
 {

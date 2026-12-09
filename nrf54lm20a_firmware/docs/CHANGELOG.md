@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.12
+- Add 120 configurable SOCD groups, five modes and B2/B3/B4 RawHID operations, press-time context, debounced last-input arbitration and suppression before NKRO packing. Add optional atomic KMP2 snapshot with legacy KMP1 read/write for cleared tables. Factory reset clears SOCD. Existing private defaults, USB descriptors, matrix and encoder behavior unchanged. Target/hardware validation pending.
+
 ## v0.2.5.11.5
 - Permit supported nonzero rotary actions in the private factory map. Validate virtual defaults on boot and factory reset via the same helper. Preserve existing user records and USB/API/storage formats. Add rotary-default validator coverage. Product-specific defaults remain private; build with the updated local header. Target tests pending.
 

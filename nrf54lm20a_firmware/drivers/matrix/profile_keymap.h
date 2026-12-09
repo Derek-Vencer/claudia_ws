@@ -1,6 +1,7 @@
 #ifndef NRF54LM20A_PROFILE_KEYMAP_H
 #define NRF54LM20A_PROFILE_KEYMAP_H
 #include "matrix_filter.h"
+#include "socd.h"
 #define KM_PROFILES 3u
 #define KM_LAYERS 3u
 #define KM_LAYER_AUTO 0xffu
@@ -16,12 +17,13 @@
 #define KM_LOCAL(n) (0x4000u | (n))
 typedef uint16_t km_action;
 typedef km_action km_layers[KM_LAYERS][NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
-struct km_output { struct nrf54lm20a_key_state keys; uint32_t media; };
+struct km_output { struct nrf54lm20a_key_state keys; uint32_t media; struct nrf54lm20a_matrix_frame suppressed; };
 struct km_state {
     km_layers map[KM_PROFILES];
     km_action held[NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
     struct nrf54lm20a_matrix_frame previous;
     uint8_t profile, layers, forced_layer;
+    struct km_socd socd;
 };
 typedef void (*km_edge_fn)(unsigned int r, unsigned int s, bool down,
                            km_action action, unsigned int profile, unsigned int layers);

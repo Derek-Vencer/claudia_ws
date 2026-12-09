@@ -51,7 +51,7 @@ int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, u
 int km_init(struct km_state *k, const km_layers defaults)
 {
     if (!k || !defaults) return -EINVAL;
-    memset(k, 0, sizeof(*k));
+    memset(k, 0, sizeof(*k));km_socd_init(&k->socd);
     for (unsigned int p=0;p<KM_PROFILES;++p)
         for (unsigned int l=0;l<KM_LAYERS;++l)
             for (unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
@@ -64,7 +64,7 @@ int km_init(struct km_state *k, const km_layers defaults)
 int km_init_profiles(struct km_state *k,const km_layers defaults[KM_PROFILES])
 {
     if(!k||!defaults)return -EINVAL;
-    memset(k,0,sizeof(*k));
+    memset(k,0,sizeof(*k));km_socd_init(&k->socd);
     for(unsigned int p=0;p<KM_PROFILES;++p)
         for(unsigned int l=0;l<KM_LAYERS;++l)
             for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
@@ -76,7 +76,7 @@ int km_init_profiles(struct km_state *k,const km_layers defaults[KM_PROFILES])
 }
 void km_reset(struct km_state *k)
 {
-    memset(k->held,0,sizeof(k->held));
+    memset(k->held,0,sizeof(k->held));km_socd_reset(&k->socd);
     memset(&k->previous,0,sizeof(k->previous));
     k->layers=1;
     k->forced_layer=KM_LAYER_AUTO;
@@ -118,6 +118,7 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         if(frame->s[s]&~NRF54LM20A_MATRIX_R_MASK)return -ERANGE;
     struct nrf54lm20a_matrix_frame pending;
+    ++k->socd.epoch;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
         uint32_t gone=k->previous.s[s]&~frame->s[s];
         pending.s[s]=frame->s[s]&~k->previous.s[s];
@@ -149,13 +150,16 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(pending.s[s]&(UINT32_C(1)<<r)){
             km_action a=resolve(k,s,r);k->held[s][r]=a;
+            km_socd_latch(k,r,s);
             if(emit)emit(r,s,true,a,k->profile,k->layers);
         }
     memset(out,0,sizeof(*out));
+    km_socd_filter(k,&out->suppressed);
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
             km_action a=k->held[s][r];
-            if(a>=4&&a<=0xe7)out->keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
+            if(a>=4&&a<=0xe7&&!(out->suppressed.s[s]&(UINT32_C(1)<<r)))
+                out->keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
             int b=km_consumer_bit(a);
             if(b>=0)out->media|=UINT32_C(1)<<b;
         }

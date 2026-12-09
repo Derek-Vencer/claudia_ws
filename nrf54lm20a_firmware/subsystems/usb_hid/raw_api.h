@@ -10,6 +10,9 @@
 #define RAW_API_LAYER_GET 0x69u
 #define RAW_API_KEY_SET 0x62u
 #define RAW_API_KEY_GET 0x70u
+#define RAW_API_SOCD_GET 0xb2u
+#define RAW_API_SOCD_SET 0xb3u
+#define RAW_API_SOCD_CLEAR 0xb4u
 /* Main-loop owner. 1=reply, 0=valid no reply (SET), negative errno=reject.
  * Wire profile 1..3; layer 0..2; row=R 0..16, col=S 0..7.
  * No EEPROM/flash, RF, reset, bootloader, RGB or macro side effects. */

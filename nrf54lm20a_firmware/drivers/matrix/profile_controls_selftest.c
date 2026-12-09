@@ -77,7 +77,7 @@ int main(void)
     f.s[0]=32;CHECK(!km_update(&k,&f,&o,0)&&k.layers==1);
     CHECK(!km_set_active_layer(&k,KM_LAYER_AUTO)&&k.layers==5);
     f.s[0]=0;CHECK(!km_update(&k,&f,&o,0)&&k.layers==1);
-    CHECK(KM_STORE_SIZE==2468u);
+    CHECK(KM_STORE_V1_SIZE==2468u&&KM_STORE_SIZE==3548u);
     CHECK(!km_store_encode(&k,record,sizeof(record)));
     CHECK(!km_init(&restored,defaults));
     CHECK(!km_store_decode(&restored,record,sizeof(record)));

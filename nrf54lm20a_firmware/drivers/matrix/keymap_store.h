@@ -4,7 +4,8 @@
 #include "profile_keymap.h"
 
 #define KM_STORE_DATA_SIZE (2u*KM_PROFILES*KM_LAYERS*NRF54LM20A_MATRIX_S*NRF54LM20A_MATRIX_R)
-#define KM_STORE_SIZE (16u+KM_STORE_DATA_SIZE+4u)
+#define KM_STORE_V1_SIZE (16u+KM_STORE_DATA_SIZE+4u)
+#define KM_STORE_SIZE (KM_STORE_V1_SIZE+KM_SOCD_TABLE_SIZE)
 #define KM_STORE_DELAY_MS 2000
 #define KM_STORE_RETRY_MS 5000
 /* load: 0=blank, 1=loaded, 2=invalid/error. Profile on wire 1..3, 0=none.

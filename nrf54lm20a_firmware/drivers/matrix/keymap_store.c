@@ -26,8 +26,11 @@ static const uint8_t header[]={ 'K','M','P','1',1,KM_PROFILES,KM_LAYERS,
                               NRF54LM20A_MATRIX_S,NRF54LM20A_MATRIX_R };
 int km_store_encode(const struct km_state *k,uint8_t *out,size_t len)
 {
-    if(!k||!out||len!=KM_STORE_SIZE||k->profile>=KM_PROFILES)return -EINVAL;
+    if(!k||!out||(len!=KM_STORE_SIZE&&len!=KM_STORE_V1_SIZE)||k->profile>=KM_PROFILES)return -EINVAL;
+    bool v2=len==KM_STORE_SIZE;
+    if(!km_socd_table_valid((const uint8_t *)k->socd.groups)||(!v2&&km_socd_present(&k->socd)))return -EINVAL;
     memset(out,0,len);memcpy(out,header,sizeof(header));out[9]=k->profile;
+    if(v2){out[3]='2';out[4]=2;}
     size_t n=16;
     for(unsigned int p=0;p<KM_PROFILES;++p)
         for(unsigned int l=0;l<KM_LAYERS;++l)
@@ -37,13 +40,16 @@ int km_store_encode(const struct km_state *k,uint8_t *out,size_t len)
                     if(!km_action_valid(a,l))return -EINVAL;
                     out[n++]=(uint8_t)a;out[n++]=(uint8_t)(a>>8);
                 }
+    if(v2){memcpy(out+n,k->socd.groups,KM_SOCD_TABLE_SIZE);n+=KM_SOCD_TABLE_SIZE;}
     put32(out+n,crc(out,n));
     return 0;
 }
 int km_store_decode(struct km_state *k,const uint8_t *data,size_t len)
 {
-    if(!k||!data||len!=KM_STORE_SIZE)return -EINVAL;
-    if(memcmp(data,header,sizeof(header))||data[9]>=KM_PROFILES)return -EINVAL;
+    if(!k||!data||(len!=KM_STORE_SIZE&&len!=KM_STORE_V1_SIZE))return -EINVAL;
+    bool v2=len==KM_STORE_SIZE;
+    if(memcmp(data,header,3)||data[3]!=(v2?'2':'1')||data[4]!=(v2?2:1)||
+       memcmp(data+5,header+5,4)||data[9]>=KM_PROFILES)return -EINVAL;
     for(unsigned int i=10;i<16;++i)if(data[i])return -EINVAL;
     if(get32(data+len-4u)!=crc(data,len-4u))return -EIO;
     /* Validate the whole record before changing even one RAM key. */
@@ -56,6 +62,7 @@ int km_store_decode(struct km_state *k,const uint8_t *data,size_t len)
                     if(!km_action_valid(a,l))return -EINVAL;
                     n+=2;
                 }
+    if(v2&&!km_socd_table_valid(data+n))return -EINVAL;
     n=16;
     for(unsigned int p=0;p<KM_PROFILES;++p)
         for(unsigned int l=0;l<KM_LAYERS;++l)
@@ -64,6 +71,8 @@ int km_store_decode(struct km_state *k,const uint8_t *data,size_t len)
                     k->map[p][l][s][r]=(km_action)(data[n]|((uint16_t)data[n+1u]<<8));
                     n+=2;
                 }
+    km_socd_init(&k->socd);
+    if(v2)memcpy(k->socd.groups,data+n,KM_SOCD_TABLE_SIZE);
     k->profile=data[9];km_reset(k);
     return 0;
 }
@@ -76,7 +85,7 @@ int km_store_init(struct km_store *s,struct km_state *k,int mount_rc,
     s->ready=true;
     int rc=read(s->record,sizeof(s->record));
     if(rc==-ENOENT)return 0;
-    if(rc==(int)sizeof(s->record))rc=km_store_decode(k,s->record,sizeof(s->record));
+    if(rc==(int)KM_STORE_SIZE||rc==(int)KM_STORE_V1_SIZE)rc=km_store_decode(k,s->record,(size_t)rc);
     else if(rc>=0)rc=-EINVAL;
     if(rc){s->load=2;s->blocked=true;s->error=rc;return rc;}
     s->load=1;s->stored_profile=(uint8_t)(k->profile+1u);return 0;
@@ -88,10 +97,13 @@ void km_store_changed(struct km_store *s,int64_t now_ms)
 static int commit(struct km_store *s,const struct km_state *k)
 {
     if(!s->ready)return -ENODEV;
-    int rc=km_store_encode(k,s->record,sizeof(s->record));
+    /* Empty table keeps v1 encoding; active/disabled configured groups
+     * use one CRC-protected v2 record, atomically with all keymaps. */
+    size_t len=km_socd_present(&k->socd)?KM_STORE_SIZE:KM_STORE_V1_SIZE;
+    int rc=km_store_encode(k,s->record,len);
     if(!rc){
-        rc=s->write(s->record,sizeof(s->record));
-        if(rc>0&&rc!=(int)sizeof(s->record))rc=-EIO;
+        rc=s->write(s->record,len);
+        if(rc>0&&rc!=(int)len)rc=-EIO;
     }
     if(rc<0){s->error=rc;return rc;}
     if(rc>0)++s->writes;

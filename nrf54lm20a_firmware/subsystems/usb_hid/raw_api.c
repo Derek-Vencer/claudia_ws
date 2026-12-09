@@ -31,6 +31,7 @@ int raw_api_dispatch(struct km_state *k,const char *version,
         out[19]='C';out[20]='C';out[21]=1; /* existing brightness capability */
         out[22]='C';out[23]='M';out[24]=1; /* extended Consumer action table */
         out[25]='P';out[26]='C';out[27]=1; /* direct profile key actions */
+        out[28]='S';out[29]='C';out[30]=1; /* SOCD group API */
         return 1;
     case RAW_API_LAYER_SET:
         if(len<3)return -EINVAL;
@@ -42,6 +43,24 @@ int raw_api_dispatch(struct km_state *k,const char *version,
         out[3]=(uint8_t)(k->profile+1u);
         out[4]='L';out[5]='Y';out[6]=1;
         return 1;
+    case RAW_API_SOCD_GET:
+    case RAW_API_SOCD_SET:
+    case RAW_API_SOCD_CLEAR: {
+        /* Reference GET/SET/CLEAR framing. Explicit application status:
+         * 0=OK, 1=invalid, 2=overlap, 3=busy. */
+        out[1]=q[1];out[2]=len>=3?q[2]:KM_SOCD_ALL;
+        int rc=-EINVAL;
+        if(len>=3){
+            unsigned int g=q[2];
+            if(q[1]==RAW_API_SOCD_GET&&g<KM_SOCD_GROUPS){
+                memcpy(out+3,k->socd.groups[g],KM_SOCD_BYTES);
+                out[12]=km_socd_state(k,g);rc=0;
+            }else if(q[1]==RAW_API_SOCD_SET&&len>=12)rc=km_socd_set(k,g,q+3);
+            else if(q[1]==RAW_API_SOCD_CLEAR)rc=km_socd_clear(k,g);
+        }
+        out[0]=rc==0?0u:rc==-EEXIST?2u:rc==-EBUSY?3u:1u;
+        return 1;
+    }
     case RAW_API_KEY_SET:
     case RAW_API_KEY_GET:
         if(len<(q[1]==RAW_API_KEY_SET?8u:6u))return -EINVAL;

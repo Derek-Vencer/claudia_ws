@@ -24,7 +24,7 @@ int km_store_selftest(void)
     CHECK(!km_init(&a,defaults));CHECK(!km_init(&b,defaults));
     media_len=-ENOENT;fail_write=0;
     CHECK(!km_store_init(&s,&a,0,rd,wr)&&s.ready&&!s.dirty&&!s.stored_profile);
-    CHECK(KM_STORE_SIZE==2468u);
+    CHECK(KM_STORE_V1_SIZE==2468u&&KM_STORE_SIZE==3548u);
     for(unsigned int p=0;p<3;++p)
         for(unsigned int l=0;l<3;++l)
             CHECK(!km_set(&a,p,l,0,0,(km_action)(4+3*p+l)));

@@ -61,6 +61,7 @@ void km_lab_storage_service(bool link_idle)
 static int reason;
 static uint32_t faults,changes,unknown,omitted;
 static unsigned int budget;
+static struct nrf54lm20a_matrix_frame last_suppressed;
 static uint8_t wanted_k[KM_KBD_REPORT_SIZE],wanted_m[KM_MEDIA_REPORT_SIZE];
 static uint8_t sent_k[KM_KBD_REPORT_SIZE],sent_m[KM_MEDIA_REPORT_SIZE];
 static struct k_spinlock sent_lock;
@@ -87,6 +88,7 @@ void km_lab_reset(void)
     raw_any=true;last_activity=k_uptime_get();
 #endif
     km_reset(&keymap);
+    memset(&last_suppressed,0,sizeof(last_suppressed));
     (void)nrf54lm20a_debounce_init(&debounce,(struct nrf54lm20a_debounce_config){10000,10000,100000});
     armed=false;failed=false;reason=0;clear_reports();
     k_spinlock_key_t l=k_spin_lock(&sent_lock);
@@ -178,6 +180,12 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     if(keymap.layers!=before_layers)
         nrf54lm20a_usb_debug_printf("[LAYER] KEY P%u active=%u mask=%x",
             keymap.profile+1,(keymap.layers&4u)?2u:(keymap.layers&2u)?1u:0u,keymap.layers);
+    if(memcmp(&last_suppressed,&o.suppressed,sizeof(last_suppressed))){
+        for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
+            if(last_suppressed.s[s]!=o.suppressed.s[s])
+                nrf54lm20a_usb_debug_printf("[SOCD] S%u suppressed=%05x",s,(unsigned int)o.suppressed.s[s]);
+        last_suppressed=o.suppressed;
+    }
     uint16_t old_usage=(uint16_t)(wanted_m[1]|((uint16_t)wanted_m[2]<<8));
     uint16_t usage=km_consumer_select(o.media,old_usage);
     uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={
@@ -260,6 +268,9 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+        if((q[1]==RAW_API_SOCD_SET||q[1]==RAW_API_SOCD_CLEAR)&&!storage_idle()){
+            memset(out,0,RAW_API_SIZE);out[0]=3;out[1]=q[1];out[2]=len>=3?q[2]:KM_SOCD_ALL;return 1;
+        }
 #if NRF54LM20A_ENCODER_REMAP
         if(q[1]==0x6b){
             memset(out,0,RAW_API_SIZE);out[0]='T';out[1]='S';out[2]=1;
@@ -290,6 +301,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
         }
     }
     uint8_t old_profile=keymap.profile;
+    uint32_t old_socd_revision=keymap.socd.revision;
     km_action old_action=0;
     bool key_set=q&&len>=8&&q[0]==0xfa&&q[1]==RAW_API_KEY_SET&&
         q[2]>=1&&q[2]<=KM_PROFILES&&q[3]<KM_LAYERS&&
@@ -299,7 +311,8 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
     int rc=raw_api_dispatch(&keymap,NRF54LM20A_FW_VERSION,q,len,out);
 #if NRF54LM20A_KEYMAP_STORAGE
     if(rc>=0){
-        if(keymap.profile!=old_profile||(key_set&&old_action!=keymap.map[q[2]-1u][q[3]][q[5]][q[4]]))
+        if(keymap.profile!=old_profile||keymap.socd.revision!=old_socd_revision||
+           (key_set&&old_action!=keymap.map[q[2]-1u][q[3]][q[5]][q[4]]))
             km_nv_changed();
         if(q[1]==RAW_API_PROFILE_GET&&rc==1){
             out[10]='N';out[11]='V';out[12]=1;
@@ -321,6 +334,8 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             nrf54lm20a_usb_debug_printf("[LAYER] GET P%u active=%u force=%02x mask=%x",out[3],out[0],out[2],out[1]);
         else if(q[1]==RAW_API_KEY_SET)
             nrf54lm20a_usb_debug_printf("[API] SET P%u L%u R%u S%u action=%02x%02x",q[2],q[3],q[4],q[5],q[6],q[7]);
+        else if((q[1]==RAW_API_SOCD_SET||q[1]==RAW_API_SOCD_CLEAR)&&rc==1)
+            nrf54lm20a_usb_debug_printf("[SOCD] cmd=%02x group=%u status=%u",q[1],out[2],out[0]);
     }
     return rc;
 }
