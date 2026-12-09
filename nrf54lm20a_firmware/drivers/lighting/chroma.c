@@ -55,14 +55,15 @@ int chroma_pixel_plan(struct chroma_plan *p,unsigned int switches,unsigned int s
     return 0;
 }
 
-/* US population masks, group = three CS sinks. U16 group 3 SW2 (NC)
- * and SW4 (mixed-color locations) are excluded from uniform frames. */
+/* Preserve the verified US map and the two ambiguous U16 exclusions. */
 static const uint16_t population[3][6]={
     {0xfff,0xfff,0xfff,0xfff,0xfed,0xcbd},
     {0xfff,0xfef,0xfdf,0xff7,0x5f7,0x5ff},
     {0x03f,0x03f,0x035,0x03f,0x03f,0x00f},
 };
-_Static_assert(CHROMA_MAX_OPS>=480u,"static plan capacity");
+/* Worst case: 216 writes and reads + 18 scaling writes + 36 page
+ * operations + 4 configuration operations. */
+_Static_assert(CHROMA_MAX_OPS>=490u,"frame plan capacity");
 bool chroma_static_populated(unsigned int chip,unsigned int sw,unsigned int group)
 {
     return chip<3u&&sw>=1u&&sw<=(chip==2u?6u:12u)&&group>=1u&&group<=6u&&
@@ -77,45 +78,72 @@ unsigned int chroma_static_count(uint8_t scope)
             if(chroma_static_populated(i,s,g))++n;
     return n;
 }
-static uint8_t scale(uint8_t pwm,uint8_t percent)
+uint8_t chroma_scale(uint8_t pwm,uint8_t percent)
 {
     return (uint8_t)(((unsigned int)pwm*percent+50u)/100u);
+}
+bool chroma_multi_count_valid(unsigned int count)
+{
+    return count==1u||count==2u||count==4u||count==8u||count==CHROMA_MULTI_MAX;
+}
+int chroma_frame_plan(struct chroma_plan *p,unsigned int chip,unsigned int count,
+                      uint8_t red,uint8_t green,uint8_t blue,bool verify)
+{
+    if(!p)return -EINVAL;
+    p->count=0;
+    if(chip>=3u||!count||count>chroma_static_count((uint8_t)(1u<<chip))||(!red&&!green&&!blue))return -EINVAL;
+    const unsigned int switches=chip==2u?6u:12u;
+    const uint8_t mode=chip==2u?0xb2u:0x02u;
+    const uint8_t values[3]={blue,green,red};
+    uint16_t selected[6]={0};
+    unsigned int left=count;
+    for(unsigned int g=1;g<=6&&left;++g)for(unsigned int sw=1;sw<=switches&&left;++sw)
+        if(chroma_static_populated(chip,sw,g)){selected[g-1u]|=(uint16_t)(1u<<(sw-1u));--left;}
+    page(p,1);op(p,0x60,(uint8_t)(mode|(verify?1u:0u)),verify);op(p,0x61,CHROMA_GCC_LAB,verify);
+    for(unsigned int cs=1;cs<=18;++cs){
+        uint8_t v=(selected[(cs-1u)/3u]&&values[(cs-1u)%3u])?255u:0u;
+        if(verify||v)op(p,(uint8_t)(0x49u+cs-1u),v,verify);
+    }
+    /* Same page unlock and high-byte addressing as the working pixel path.
+     * A reset guarantees zeros; do not fill the shadow bank with zero writes. */
+    for(unsigned int cs=1;cs<=18;++cs){
+        unsigned int g=(cs-1u)/3u;
+        if(!verify&&(!selected[g]||!values[(cs-1u)%3u]))continue;
+        page(p,(uint8_t)(cs>=15u));
+        for(unsigned int sw=1;sw<=switches;++sw){
+            uint8_t pg,reg;
+            if(chroma_pwm_location(switches,sw,cs,&pg,&reg))return -EINVAL;
+            uint8_t v=(selected[g]&(1u<<(sw-1u)))?values[(cs-1u)%3u]:0;
+            if(verify||v){
+                op(p,reg,v,verify);
+                if(!verify)op(p,reg,v,true);
+            }
+        }
+    }
+    return 0;
 }
 int chroma_static_plan(struct chroma_plan *p,unsigned int chip,uint8_t red,uint8_t green,uint8_t blue,uint8_t percent)
 {
     if(!p)return -EINVAL;
     p->count=0;
     if(chip>=3u||!percent||percent>CHROMA_STATIC_MAX_PERCENT)return -EINVAL;
-    uint8_t values[3]={scale(blue,percent),scale(green,percent),scale(red,percent)};
-    if(!(values[0]||values[1]||values[2]))return -EINVAL;
-    const unsigned int switches=chip==2u?6u:12u;
-    const uint8_t mode=chip==2u?0xb2u:0x02u;
-    /* Stay in software shutdown until ALL chosen chips are prepared. */
-    page(p,1);op(p,0x60,mode,false);op(p,0x61,CHROMA_GCC_LAB,false);
-    for(unsigned int cs=1;cs<=18;++cs){
-        uint8_t v=values[(cs-1u)%3u]?255u:0u;
-        uint8_t reg=(uint8_t)(0x49u+cs-1u);
-        op(p,reg,v,false);op(p,reg,v,true);
-    }
-    for(unsigned int cs=1;cs<=18;++cs){
-        if(cs==1u||cs==15u)page(p,(uint8_t)(cs>=15u));
-        for(unsigned int sw=1;sw<=switches;++sw){
-            uint8_t pg,reg;
-            if(chroma_pwm_location(switches,sw,cs,&pg,&reg))return -EINVAL;
-            uint8_t v=chroma_static_populated(chip,sw,(cs-1u)/3u+1u)?values[(cs-1u)%3u]:0;
-            op(p,reg,v,false);op(p,reg,v,true);
-        }
-    }
-    page(p,1);op(p,0x60,mode,true);op(p,0x61,CHROMA_GCC_LAB,true);
-    return 0;
+    return chroma_frame_plan(p,chip,chroma_static_count((uint8_t)(1u<<chip)),
+        chroma_scale(red,percent),chroma_scale(green,percent),chroma_scale(blue,percent),false);
 }
 int chroma_static_enable_plan(struct chroma_plan *p,unsigned int chip)
 {
     if(!p)return -EINVAL;
     p->count=0;
     if(chip>=3u)return -EINVAL;
-    uint8_t mode=chip==2u?0xb3u:0x03u;
-    page(p,1);op(p,0x60,mode,false);op(p,0xfd,0,false);
-    op(p,0x60,mode,true);op(p,0x61,CHROMA_GCC_LAB,true);
+    page(p,1);op(p,0x60,chip==2u?0xb3u:0x03u,false);
+    return 0;
+}
+int chroma_update_plan(struct chroma_plan *p,unsigned int chip)
+{
+    if(!p)return -EINVAL;
+    p->count=0;
+    if(chip>=3u)return -EINVAL;
+    page(p,1);op(p,0x60,chip==2u?0xb3u:0x03u,true);
+    op(p,0x61,CHROMA_GCC_LAB,true);op(p,0xfd,0,false);
     return 0;
 }

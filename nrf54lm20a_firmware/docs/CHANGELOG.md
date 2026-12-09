@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.20.1 - Static RGB Fix (signed 0.2.5.21)
+- Preserve working RG01 single LED/mapping diagnostics. Rework Static into sparse per-bank PWM prepare, SSD enable, delayed Update and complete post-Update register verification. Add 1/2/4/8/16-position raw PWM diagnostics and stage/error logs. Keep GCC 4, 25% full Static cap, tracked overlay, existing storage and KDF1/MCUboot compatibility. Physical Static acceptance pending.
+
 ## v0.2.5.20
 - Add bounded static RGB frames, independent bank or full-board selection, 162 populated triplets, 1-25 percent PWM at GCC 4, all selected banks prepared/read back before activation, 60-second static timeout, explicit Off and RS01 capability. Keep RG01 single-pixel diagnostics and tracked overlay. Host mapping scan reuses the verified pixel protocol. Target and electrical validation pending.
 

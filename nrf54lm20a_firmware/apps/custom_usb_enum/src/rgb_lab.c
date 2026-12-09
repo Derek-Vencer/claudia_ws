@@ -17,14 +17,16 @@ static const struct gpio_dt_spec sdb=GPIO_DT_SPEC_GET(NODE,enable_gpios);
 static const uint8_t addresses[]={DT_PROP_BY_IDX(NODE,addresses,0),DT_PROP_BY_IDX(NODE,addresses,1),
     DT_PROP_BY_IDX(NODE,addresses,2),DT_PROP_BY_IDX(NODE,addresses,3)};
 enum {IDLE,PROBING,RESETTING,PROGRAMMING,LIT,FAULT};
-static bool configured,ready,link_up,dark=true,only_probe,static_mode,activating;
-static uint8_t scope,brightness,work_chip;
+enum {PREPARE,ENABLE,UPDATE,VERIFY};
+static bool configured,ready,link_up,dark=true,only_probe,static_mode,multi_mode;
+static uint8_t scope,brightness,work_chip,phase,multi_count;
 static uint8_t state,ack,media,chip,sw,group,r,g,b,probe_idx,reset_idx;
 static size_t pos;
 static struct chroma_plan plan,reset;
 static int last_rc;
 static int64_t deadline;
 static bool busy_state(void){return state==PROBING||state==RESETTING||state==PROGRAMMING;}
+static bool frame_mode(void){return static_mode||multi_mode;}
 static int power(bool on)
 {
     if(!configured)return -ENODEV;
@@ -38,7 +40,7 @@ void rgb_lab_off(void)
     bool was_active=!dark||busy_state()||state==LIT;
     int rc=dark?0:power(false);
     state=rc?FAULT:IDLE;last_rc=rc;deadline=0;
-    static_mode=false;scope=brightness=0;
+    static_mode=multi_mode=false;scope=brightness=multi_count=0;
     if(was_active)nrf54lm20a_usb_debug_printf("[RGB] OFF rc=%d",rc);
 }
 bool rgb_lab_quiet(void){return dark&&!busy_state()&&state!=LIT;}
@@ -71,12 +73,24 @@ static uint8_t selected_from(unsigned int start)
     for(unsigned int i=start;i<3u;++i)if(scope&(1u<<i))return (uint8_t)i;
     return 3;
 }
-static int static_next_plan(void)
+static unsigned int frame_count(void)
+{
+    return multi_mode?multi_count:chroma_static_count((uint8_t)(1u<<work_chip));
+}
+static uint8_t effective(uint8_t v){return static_mode?chroma_scale(v,brightness):v;}
+static int frame_next_plan(void)
 {
     pos=0;
     if(work_chip>=3u)return -EINVAL;
-    return activating?chroma_static_enable_plan(&plan,work_chip):
-        chroma_static_plan(&plan,work_chip,r,g,b,brightness);
+    switch(phase){
+    case PREPARE:
+        return chroma_frame_plan(&plan,work_chip,frame_count(),effective(r),effective(g),effective(b),false);
+    case ENABLE:return chroma_static_enable_plan(&plan,work_chip);
+    case UPDATE:return chroma_update_plan(&plan,work_chip);
+    case VERIFY:
+        return chroma_frame_plan(&plan,work_chip,frame_count(),effective(r),effective(g),effective(b),true);
+    default:return -EINVAL;
+    }
 }
 static int execute(uint8_t a,const struct chroma_op *o)
 {
@@ -84,9 +98,20 @@ static int execute(uint8_t a,const struct chroma_op *o)
     if(o->read){
         uint8_t v=0;
         int rc=i2c_write_read(bus,a,data,1,&v,1);
-        return rc?rc:v==o->value?0:-EIO;
+        if(!rc&&v!=o->value){
+            nrf54lm20a_usb_debug_printf("[RGB] MISMATCH addr=%02x reg=%02x want=%02x got=%02x",a,o->reg,o->value,v);
+            rc=-EIO;
+        }
+        return rc;
     }
     return i2c_write(bus,data,sizeof(data),a);
+}
+static void frame_complete(void)
+{
+    state=LIT;deadline=k_uptime_get()+(static_mode?60000:15000);
+    if(static_mode)nrf54lm20a_usb_debug_printf("[RGB] STATIC scope=%u pixels=%u pct=%u rgb=%u,%u,%u",
+        scope,chroma_static_count(scope),brightness,r,g,b);
+    else nrf54lm20a_usb_debug_printf("[RGB] MULTI chip=%u pixels=%u pwm=%u,%u,%u",chip,multi_count,r,g,b);
 }
 void rgb_lab_service(bool link,bool idle,bool locked)
 {
@@ -99,7 +124,7 @@ void rgb_lab_service(bool link,bool idle,bool locked)
     int64_t now=k_uptime_get();
     if(state==LIT){
         if(now>=deadline){
-            nrf54lm20a_usb_debug_printf("[RGB] TIMEOUT mode=%u",static_mode?1u:0u);
+            nrf54lm20a_usb_debug_printf("[RGB] TIMEOUT mode=%u",static_mode?1u:multi_mode?2u:0u);
             rgb_lab_off();
         }
         return;
@@ -107,8 +132,8 @@ void rgb_lab_service(bool link,bool idle,bool locked)
     if(!busy_state())return;
     if(!idle){fail(-EBUSY);return;}
     if(now<deadline)return;
-    /* One bounded hardware transaction per main-loop pass. All probes and
-     * reset/readbacks occur with SDB low; never enable a stale PWM image. */
+    /* One I2C operation per pass. Preserve the proven reset / single-pixel path.
+     * Multi-bank tests use the same prepare/enable sequence on each bank. */
     if(state==PROBING){
         uint8_t reg=0x60,val=0;
         int rc=i2c_write_read(bus,addresses[probe_idx],&reg,1,&val,1);
@@ -118,8 +143,7 @@ void rgb_lab_service(bool link,bool idle,bool locked)
             nrf54lm20a_usb_debug_printf("[RGB] PROBE ack=%02x media=%02x rc=%d",ack,media,rc);
             if(rc){fail(rc);return;}
             if(only_probe){state=IDLE;last_rc=0;return;}
-            /* Uniform frames use the address verified on the physical board. */
-            if(static_mode&&media!=addresses[3]){fail(-ENODEV);return;}
+            if(frame_mode()&&media!=addresses[3]){fail(-ENODEV);return;}
             state=RESETTING;reset_idx=0;pos=0;
         }
     }else if(state==RESETTING){
@@ -128,30 +152,40 @@ void rgb_lab_service(bool link,bool idle,bool locked)
         if(++pos==reset.count){
             pos=0;
             if(++reset_idx==3){
-                if(static_mode){
-                    activating=false;work_chip=selected_from(0);
-                    rc=static_next_plan();if(rc){fail(rc);return;}
+                if(frame_mode()){
+                    phase=PREPARE;work_chip=selected_from(0);
+                    rc=frame_next_plan();if(rc){fail(rc);return;}
                 }
                 rc=power(true);if(rc){fail(rc);return;}
                 state=PROGRAMMING;deadline=now+10;
             }
         }
     }else if(state==PROGRAMMING){
-        int rc=execute(address(static_mode?work_chip:chip),&plan.ops[pos]);
-        if(rc){fail(rc);return;}
+        int rc=execute(address(frame_mode()?work_chip:chip),&plan.ops[pos]);
+        if(rc){
+            if(frame_mode())nrf54lm20a_usb_debug_printf("[RGB] PHASE_FAIL chip=%u phase=%u op=%u rc=%d",work_chip,phase,(unsigned int)pos,rc);
+            fail(rc);return;
+        }
         if(++pos==plan.count){
-            if(static_mode){
-                work_chip=selected_from((unsigned int)work_chip+1u);
-                if(work_chip>=3u&&!activating){
-                    activating=true;work_chip=selected_from(0);
+            if(frame_mode()){
+                if(phase==PREPARE){
+                    nrf54lm20a_usb_debug_printf("[RGB] PWM chip=%u pixels=%u rgb=%u,%u,%u",work_chip,frame_count(),effective(r),effective(g),effective(b));
+                    phase=ENABLE;
+                }else if(phase==ENABLE){
+                    nrf54lm20a_usb_debug_printf("[RGB] ENABLE chip=%u addr=%02x SSD=1 GCC=%u",work_chip,address(work_chip),CHROMA_GCC_LAB);
+                    phase=UPDATE;
+                    /* Do not latch until SSD=1 has had time to take effect. */
+                    deadline=k_uptime_get()+10;
+                }else if(phase==UPDATE){
+                    nrf54lm20a_usb_debug_printf("[RGB] UPDATE chip=%u rc=0",work_chip);
+                    phase=VERIFY;deadline=k_uptime_get()+2;
+                }else{
+                    nrf54lm20a_usb_debug_printf("[RGB] VERIFY chip=%u pixels=%u rc=0",work_chip,frame_count());
+                    work_chip=selected_from((unsigned int)work_chip+1u);
+                    if(work_chip>=3u){frame_complete();return;}
+                    phase=PREPARE;
                 }
-                if(work_chip<3u){
-                    rc=static_next_plan();if(rc)fail(rc);
-                    return;
-                }
-                state=LIT;deadline=k_uptime_get()+60000;
-                nrf54lm20a_usb_debug_printf("[RGB] STATIC scope=%u pixels=%u pct=%u rgb=%u,%u,%u",
-                    scope,chroma_static_count(scope),brightness,r,g,b);
+                rc=frame_next_plan();if(rc)fail(rc);
             }else{
                 state=LIT;deadline=k_uptime_get()+15000;
                 nrf54lm20a_usb_debug_printf("[RGB] LIT chip=%u SW=%u group=%u rgb=%u,%u,%u",chip,sw,group,r,g,b);
@@ -168,8 +202,11 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
     if(static_mode){
         out[8]=255;out[9]=scope;out[10]=brightness;out[15]=1;
         sys_put_le16((uint16_t)chroma_static_count(scope),out+28);
+    }else if(multi_mode){
+        out[8]=chip;out[9]=multi_count;out[10]=0;out[15]=2;
+        sys_put_le16(multi_count,out+28);
     }
-    out[30]=CHROMA_STATIC_MAX_PERCENT;
+    out[30]=CHROMA_STATIC_MAX_PERCENT;out[31]=1; /* Multi diagnostic capability. */
     sys_put_le32((uint32_t)rc,out+16);sys_put_le32((uint32_t)last_rc,out+20);
     if(state==LIT){
         int64_t remaining=deadline-k_uptime_get();
@@ -178,7 +215,7 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
 }
 int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locked)
 {
-    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_STATIC)return -EINVAL;
+    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_MULTI)return -EINVAL;
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){
@@ -188,6 +225,8 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
     else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;
     else if(cmd==RGB_STATIC&&(len<7||!chroma_static_count(q[2])||
             chroma_static_plan(&plan,0,q[3],q[4],q[5],q[6])))rc=-EINVAL;
+    else if(cmd==RGB_MULTI&&(len<7||q[2]>2||!chroma_multi_count_valid(q[3])||
+            chroma_frame_plan(&plan,q[2],q[3],q[4],q[5],q[6],false)))rc=-EINVAL;
     else{
         rgb_lab_off();
         if(!dark)rc=last_rc?last_rc:-EIO;
@@ -195,6 +234,10 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
             only_probe=cmd==RGB_PROBE;ack=media=probe_idx=0;last_rc=0;
             if(cmd==RGB_STATIC){
                 static_mode=true;scope=q[2];r=q[3];g=q[4];b=q[5];brightness=q[6];
+                nrf54lm20a_usb_debug_printf("[RGB] STATIC_BEGIN scope=%u rgb=%u,%u,%u pct=%u",scope,r,g,b,brightness);
+            }else if(cmd==RGB_MULTI){
+                multi_mode=true;chip=q[2];scope=(uint8_t)(1u<<chip);multi_count=q[3];r=q[4];g=q[5];b=q[6];
+                nrf54lm20a_usb_debug_printf("[RGB] MULTI_BEGIN chip=%u pixels=%u pwm=%u,%u,%u",chip,multi_count,r,g,b);
             }else if(cmd==RGB_PIXEL){chip=q[2];sw=q[3];group=q[4];r=q[5];g=q[6];b=q[7];}
             state=PROBING;deadline=k_uptime_get()+10;
         }

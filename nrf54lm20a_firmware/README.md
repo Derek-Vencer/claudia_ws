@@ -87,3 +87,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Toggle Key v0.2.5.18](docs/TOGGLE_KEY_V02518.md)
 
 - [Static RGB v0.2.5.20](docs/RGB_LIGHTING_V02520.md)
+
+- [Static RGB Fix v0.2.5.20.1 (signed 0.2.5.21)](docs/RGB_STATIC_FIX_V02520_1.md)

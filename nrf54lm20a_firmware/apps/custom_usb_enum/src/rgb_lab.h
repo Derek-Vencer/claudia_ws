@@ -8,6 +8,7 @@
 #define RGB_PIXEL 0xe2u
 #define RGB_OFF 0xe3u
 #define RGB_STATIC 0xe4u
+#define RGB_MULTI 0xe5u
 void rgb_lab_init(void);
 void rgb_lab_off(void);
 bool rgb_lab_quiet(void);
