@@ -93,6 +93,23 @@ int raw_api_selftest(void)
     CHECK(raw_api_dispatch(&k,"x",q,6,out)==1&&out[4]==0x10&&out[5]==0x70);
     q[1]=RAW_API_PROFILE_GET;
     CHECK(raw_api_dispatch(&k,"x",q,2,out)==1&&out[19]=='C'&&out[20]=='C'&&out[21]==1);
+    CHECK(out[22]=='C'&&out[23]=='M'&&out[24]==1);
+    static const uint16_t usages[KM_CONSUMER_COUNT]={
+        0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70,
+        0xb7,0xb3,0xb4,0xcc,0x183,0x18a,0x192,0x194,
+        0x221,0x223,0x224,0x225,0x226,0x227,0x22a,0x19f,
+        0x1cb,0x29f,0x2a0,0x196
+    };
+    for(unsigned int i=0;i<KM_CONSUMER_COUNT;++i){
+        km_action a=KM_CONSUMER(usages[i]);
+        for(unsigned int rotary=0;rotary<2;++rotary){
+            q[1]=RAW_API_KEY_SET;q[2]=3;q[3]=2;q[4]=rotary?16:1;q[5]=rotary?0:3;
+            q[6]=(uint8_t)(a>>8);q[7]=(uint8_t)a;
+            CHECK(raw_api_dispatch(&k,"x",q,8,out)==0);
+            q[1]=RAW_API_KEY_GET;
+            CHECK(raw_api_dispatch(&k,"x",q,6,out)==1&&out[0]==3&&out[1]==2&&out[2]==q[4]&&out[3]==q[5]&&out[4]==q[6]&&out[5]==q[7]);
+        }
+    }
     q[1]=0x03;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     q[0]=0;CHECK(raw_api_dispatch(&k,"x",q,32,out)<0);
     return 0;

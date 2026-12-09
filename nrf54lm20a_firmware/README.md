@@ -67,3 +67,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Keyboard Test API lab v0.2.5.11.1](docs/KEYBOARD_TEST_V02511_1.md)
 
 - [Consumer and display remap v0.2.5.11.2](docs/CONSUMER_REMAP_V02511_2.md)
+
+- [Extended Consumer remap v0.2.5.11.3](docs/CONSUMER_FULL_V02511_3.md)

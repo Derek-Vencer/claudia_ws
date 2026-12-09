@@ -28,6 +28,14 @@ int km_store_selftest(void)
     for(unsigned int p=0;p<3;++p)
         for(unsigned int l=0;l<3;++l)
             CHECK(!km_set(&a,p,l,0,0,(km_action)(4+3*p+l)));
+    /* Exercise native multi-byte Consumer actions and virtual rotary slots
+     * in the unchanged version-1 snapshot, across all nine maps. */
+    for(unsigned int p=0;p<KM_PROFILES;++p)
+        for(unsigned int l=0;l<KM_LAYERS;++l){
+            CHECK(!km_set(&a,p,l,1,1,KM_CONSUMER(0x192)));
+            CHECK(!km_set(&a,p,l,0,16,KM_CONSUMER(0x22a)));
+            CHECK(!km_set(&a,p,l,2,16,KM_CONSUMER(0x196)));
+        }
     a.profile=2;CHECK(!km_set_active_layer(&a,2));
     km_store_changed(&s,100);km_store_changed(&s,500);
     CHECK(km_store_service(&s,&a,2499,true)==0&&media_len==-ENOENT);

@@ -7,6 +7,7 @@
 #define KM_NONE 0u
 #define KM_TRANSPARENT 0xffffu
 #define KM_CONSUMER(n) (0x1000u | (n))
+#define KM_CONSUMER_COUNT 28u
 #define KM_MEDIA_REPORT_SIZE 3u
 #define KM_MEDIA_REPORT_ID 2u
 #define KM_LAYER(n) (0x2000u | (n))
@@ -14,7 +15,7 @@
 #define KM_LOCAL(n) (0x4000u | (n))
 typedef uint16_t km_action;
 typedef km_action km_layers[KM_LAYERS][NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
-struct km_output { struct nrf54lm20a_key_state keys; uint8_t media; };
+struct km_output { struct nrf54lm20a_key_state keys; uint32_t media; };
 struct km_state {
     km_layers map[KM_PROFILES];
     km_action held[NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
@@ -29,7 +30,7 @@ bool km_action_valid(km_action a,unsigned int layer);
 /* Shared consumer action table. Bits 0..5 retain existing meanings. */
 int km_consumer_bit(km_action a);
 /* One 16-bit Consumer usage at a time, retain the current usage while held. */
-uint16_t km_consumer_select(uint8_t mask,uint16_t previous);
+uint16_t km_consumer_select(uint32_t mask,uint16_t previous);
 int km_set(struct km_state *k, unsigned int p, unsigned int l, unsigned int s, unsigned int r, km_action a);
 void km_reset(struct km_state *k);
 /* Lab override: 0..2 selects an effective mask, 0xff restores physical Fn. */

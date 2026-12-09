@@ -31,20 +31,29 @@ int km_selftest(void)
     f.s[0]=4;CHECK(!km_update(&k,&f,&o,0)&&k.profile==2);
     f.s[0]=0;CHECK(!km_update(&k,&f,&o,0));
     f.s[0]=4;CHECK(!km_update(&k,&f,&o,0)&&k.profile==0);
-    /* Eight native consumer codes: verify all press/release masks and
-     * single-usage selection. Retain held usage on simultaneous presses. */
-    static const uint16_t usages[8]={0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70};
-    for(unsigned int i=0;i<8;++i){
+    /* All 28 Consumer codes, including usages above FF. Verify real
+     * matrix press/release and held-usage arbitration at high mask bits. */
+    static const uint16_t usages[KM_CONSUMER_COUNT]={
+        0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70,
+        0xb7,0xb3,0xb4,0xcc,0x183,0x18a,0x192,0x194,
+        0x221,0x223,0x224,0x225,0x226,0x227,0x22a,0x19f,
+        0x1cb,0x29f,0x2a0,0x196
+    };
+    f.s[0]=0;CHECK(!km_update(&k,&f,&o,0));
+    for(unsigned int i=0;i<KM_CONSUMER_COUNT;++i){
         CHECK(km_consumer_bit(KM_CONSUMER(usages[i]))==(int)i);
-        CHECK(!km_set(&k,0,0,0,i,KM_CONSUMER(usages[i])));
-    }
-    for(unsigned int i=0;i<8;++i){
-        f.s[0]=1u<<i;
-        CHECK(!km_update(&k,&f,&o,0)&&o.media==(1u<<i));
+        CHECK(!km_set(&k,0,0,0,0,KM_CONSUMER(usages[i])));
+        f.s[0]=1;
+        CHECK(!km_update(&k,&f,&o,0)&&o.media==(UINT32_C(1)<<i));
         CHECK(km_consumer_select(o.media,0)==usages[i]);
         f.s[0]=0;CHECK(!km_update(&k,&f,&o,0)&&!o.media);
     }
-    CHECK(km_consumer_select(0,0xe9)==0);
+    CHECK(!km_set(&k,0,0,0,1,KM_CONSUMER(0xe9)));
+    CHECK(!km_set(&k,0,0,0,2,KM_CONSUMER(0x196)));
+    f.s[0]=6;CHECK(!km_update(&k,&f,&o,0)&&o.media==(UINT32_C(1)<<4|UINT32_C(1)<<27));
+    CHECK(km_consumer_select(o.media,0x196)==0x196);
+    f.s[0]=2;CHECK(!km_update(&k,&f,&o,0)&&km_consumer_select(o.media,0x196)==0xe9);
+    f.s[0]=0;CHECK(!km_update(&k,&f,&o,0)&&km_consumer_select(o.media,0xe9)==0);
     CHECK(km_consumer_select(0x90,0x70)==0x70);
     CHECK(km_consumer_select(0x10,0x70)==0xe9);
     CHECK(km_consumer_select(0xc0,0)==0x6f);

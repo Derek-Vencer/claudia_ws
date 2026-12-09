@@ -1,21 +1,29 @@
 #include "profile_keymap.h"
 #include <errno.h>
 #include <string.h>
-static const uint16_t consumer_usages[8]={0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70};
+/* Existing usage indexes 0..7 are stable; appended entries use the same
+ * 16-bit native action encoding and Consumer report descriptor. */
+static const uint16_t consumer_usages[KM_CONSUMER_COUNT]={
+        0xb5,0xb6,0xcd,0xe2,0xe9,0xea,0x6f,0x70,
+        0xb7,0xb3,0xb4,0xcc,0x183,0x18a,0x192,0x194,
+        0x221,0x223,0x224,0x225,0x226,0x227,0x22a,0x19f,
+        0x1cb,0x29f,0x2a0,0x196
+};
+_Static_assert(KM_CONSUMER_COUNT<=32u,"consumer mask capacity");
 int km_consumer_bit(km_action a)
 {
-    for(unsigned int i=0;i<8u;++i)
+    for(unsigned int i=0;i<KM_CONSUMER_COUNT;++i)
         if(a==KM_CONSUMER(consumer_usages[i]))return (int)i;
     return -1;
 }
-uint16_t km_consumer_select(uint8_t mask,uint16_t previous)
+uint16_t km_consumer_select(uint32_t mask,uint16_t previous)
 {
     if(previous){
-        for(unsigned int i=0;i<8u;++i)
-            if(consumer_usages[i]==previous&&(mask&(1u<<i)))return previous;
+        for(unsigned int i=0;i<KM_CONSUMER_COUNT;++i)
+            if(consumer_usages[i]==previous&&(mask&(UINT32_C(1)<<i)))return previous;
     }
-    for(unsigned int i=0;i<8u;++i)
-        if(mask&(1u<<i))return consumer_usages[i];
+    for(unsigned int i=0;i<KM_CONSUMER_COUNT;++i)
+        if(mask&(UINT32_C(1)<<i))return consumer_usages[i];
     return 0;
 }
 static bool valid(km_action a)
@@ -144,7 +152,7 @@ int km_update(struct km_state *k,const struct nrf54lm20a_matrix_frame *frame,
             km_action a=k->held[s][r];
             if(a>=4&&a<=0xe7)out->keys.bits[a/32u]|=UINT32_C(1)<<(a%32u);
             int b=km_consumer_bit(a);
-            if(b>=0)out->media|=(uint8_t)(1u<<b);
+            if(b>=0)out->media|=UINT32_C(1)<<b;
         }
     k->previous=*frame;
     return 0;

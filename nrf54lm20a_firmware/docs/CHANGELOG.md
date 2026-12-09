@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11.3
+- Extend Consumer remap from eight to 28 actions (QMK Consumer set plus explicit Internet Browser launch), for physical keys and rotary directions. Widen only runtime Consumer mask to 32 bits. Preserve 16-bit HID array, API/storage encoding, descriptor and private factory defaults. Advertise CM01 while retaining CC01. Add multi-byte usage, arbitration and storage/API tests. Target/OS validation pending.
+
 ## v0.2.5.11.2
 - Extend native consumer remap with display brightness increment/decrement, use a single 16-bit Consumer Control array (ID 2, 3 bytes including ID), share usage table with rotary pulses, advertise CC01 in profile GET. Existing keymap/storage format and other HID interfaces unchanged; bcdDevice 0261. Target/OS validation pending.
 
