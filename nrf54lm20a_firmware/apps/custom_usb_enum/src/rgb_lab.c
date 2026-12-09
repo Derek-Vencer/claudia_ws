@@ -1,0 +1,155 @@
+#include "rgb_lab.h"
+#include "chroma.h"
+#include "debug_hid.h"
+#include <errno.h>
+#include <string.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/i2c.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/util.h>
+#define NODE DT_NODELABEL(rgb_lab)
+BUILD_ASSERT(DT_PROP_LEN(NODE,addresses)==4);
+static const struct device *const bus=DEVICE_DT_GET(DT_PHANDLE(NODE,bus));
+static const struct gpio_dt_spec sdb=GPIO_DT_SPEC_GET(NODE,enable_gpios);
+static const uint8_t addresses[]={DT_PROP_BY_IDX(NODE,addresses,0),DT_PROP_BY_IDX(NODE,addresses,1),
+    DT_PROP_BY_IDX(NODE,addresses,2),DT_PROP_BY_IDX(NODE,addresses,3)};
+enum {IDLE,PROBING,RESETTING,PROGRAMMING,LIT,FAULT};
+static bool configured,ready,link_up,dark=true,only_probe;
+static uint8_t state,ack,media,chip,sw,group,r,g,b,probe_idx,reset_idx;
+static size_t pos;
+static struct chroma_plan plan,reset;
+static int last_rc;
+static int64_t deadline;
+static bool busy_state(void){return state==PROBING||state==RESETTING||state==PROGRAMMING;}
+static int power(bool on)
+{
+    if(!configured)return -ENODEV;
+    int rc=gpio_pin_set_dt(&sdb,on);
+    if(!rc)dark=!on;else dark=false; /* never claim off after a GPIO failure */
+    return rc;
+}
+void rgb_lab_off(void)
+{
+    if(!configured)return;
+    int rc=dark?0:power(false);
+    state=rc?FAULT:IDLE;last_rc=rc;deadline=0;
+}
+bool rgb_lab_quiet(void){return dark&&!busy_state()&&state!=LIT;}
+static void fail(int rc)
+{
+    if(configured&&!dark){
+        int off=power(false);if(off)rc=off;
+    }
+    last_rc=rc;state=FAULT;deadline=0;
+    nrf54lm20a_usb_debug_printf("[RGB] FAIL rc=%d ack=%02x media=%02x",rc,ack,media);
+}
+void rgb_lab_init(void)
+{
+    if(!gpio_is_ready_dt(&sdb)){state=FAULT;last_rc=-ENODEV;return;}
+    int rc=gpio_pin_configure_dt(&sdb,GPIO_OUTPUT_INACTIVE);
+    if(rc){state=FAULT;last_rc=rc;return;}
+    configured=true;dark=true;
+    if(!device_is_ready(bus)){fail(-ENODEV);return;}
+    for(unsigned int i=0;i<4;++i){
+        if(addresses[i]<0x08||addresses[i]>0x77){fail(-EINVAL);return;}
+        for(unsigned int j=0;j<i;++j)if(addresses[j]==addresses[i]){fail(-EINVAL);return;}
+    }
+    ready=true;state=IDLE;
+    (void)chroma_reset_plan(&reset);
+    nrf54lm20a_usb_debug_printf("[RGB] READY; output off; GCC cap=%u",CHROMA_GCC_LAB);
+}
+static uint8_t address(unsigned int i){return i<2?addresses[i]:media;}
+static int execute(uint8_t a,const struct chroma_op *o)
+{
+    uint8_t data[2]={o->reg,o->value};
+    if(o->read){
+        uint8_t v=0;
+        int rc=i2c_write_read(bus,a,data,1,&v,1);
+        return rc?rc:v==o->value?0:-EIO;
+    }
+    return i2c_write(bus,data,sizeof(data),a);
+}
+void rgb_lab_service(bool link,bool idle,bool locked)
+{
+    link_up=link;
+    if(!ready)return;
+    if(!link||locked){
+        if(!rgb_lab_quiet())rgb_lab_off();
+        return;
+    }
+    int64_t now=k_uptime_get();
+    if(state==LIT){
+        if(now>=deadline)rgb_lab_off();
+        return;
+    }
+    if(!busy_state())return;
+    if(!idle){fail(-EBUSY);return;}
+    if(now<deadline)return;
+    /* One bounded hardware transaction per main-loop pass. All probes and
+     * reset/readbacks occur with SDB low; never enable a stale PWM image. */
+    if(state==PROBING){
+        uint8_t reg=0x60,val=0;
+        int rc=i2c_write_read(bus,addresses[probe_idx],&reg,1,&val,1);
+        if(!rc)ack|=(uint8_t)(1u<<probe_idx);
+        if(++probe_idx==4){
+            rc=chroma_media_address(addresses,ack,&media);
+            nrf54lm20a_usb_debug_printf("[RGB] PROBE ack=%02x media=%02x rc=%d",ack,media,rc);
+            if(rc){fail(rc);return;}
+            if(only_probe){state=IDLE;last_rc=0;return;}
+            state=RESETTING;reset_idx=0;pos=0;
+        }
+    }else if(state==RESETTING){
+        int rc=execute(address(reset_idx),&reset.ops[pos]);
+        if(rc){fail(rc);return;}
+        if(++pos==reset.count){
+            pos=0;
+            if(++reset_idx==3){
+                rc=power(true);if(rc){fail(rc);return;}
+                state=PROGRAMMING;deadline=now+10;
+            }
+        }
+    }else if(state==PROGRAMMING){
+        int rc=execute(address(chip),&plan.ops[pos]);
+        if(rc){fail(rc);return;}
+        if(++pos==plan.count){
+            state=LIT;deadline=k_uptime_get()+15000;
+            nrf54lm20a_usb_debug_printf("[RGB] LIT chip=%u SW=%u group=%u rgb=%u,%u,%u",chip,sw,group,r,g,b);
+        }
+    }
+}
+static void reply(uint8_t cmd,int rc,uint8_t out[32])
+{
+    memset(out,0,32);out[0]='R';out[1]='G';out[2]=1;out[3]=cmd;out[4]=state;
+    out[5]=(ready?1u:0u)|(dark?2u:0u)|(busy_state()?4u:0u)|(state==LIT?8u:0u);
+    out[6]=ack;out[7]=media;out[8]=chip;out[9]=sw;out[10]=group;
+    out[11]=r;out[12]=g;out[13]=b;out[14]=CHROMA_GCC_LAB;
+    sys_put_le32((uint32_t)rc,out+16);sys_put_le32((uint32_t)last_rc,out+20);
+    if(state==LIT){
+        int64_t remaining=deadline-k_uptime_get();
+        if(remaining>0)sys_put_le32((uint32_t)remaining,out+24);
+    }
+}
+int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locked)
+{
+    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_OFF)return -EINVAL;
+    int rc=0;uint8_t cmd=q[1];
+    if(cmd==RGB_INFO){}
+    else if(cmd==RGB_OFF){
+        if(!configured)rc=-ENODEV;else {rgb_lab_off();rc=last_rc;}
+    }else if(!ready)rc=-ENODEV;
+    else if(!link_up||!idle||locked||busy_state())rc=-EBUSY;
+    else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;
+    else{
+        rgb_lab_off();
+        if(!dark)rc=last_rc?last_rc:-EIO;
+        else{
+            only_probe=cmd==RGB_PROBE;ack=media=probe_idx=0;last_rc=0;
+            if(!only_probe){chip=q[2];sw=q[3];group=q[4];r=q[5];g=q[6];b=q[7];}
+            state=PROBING;deadline=k_uptime_get()+10;
+        }
+    }
+    reply(cmd,rc,out);return 1;
+}

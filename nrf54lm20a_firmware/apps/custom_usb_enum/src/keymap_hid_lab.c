@@ -19,6 +19,9 @@ static uint32_t test_seq,rotary_pulses,rotary_skips,rotary_drops,rotary_invalid;
 #include "keymap_nv.h"
 #if NRF54LM20A_USB_DFU
 #include "dfu_usb.h"
+#if NRF54LM20A_RGB_LAB
+#include "rgb_lab.h"
+#endif
 #endif
 #endif
 
@@ -96,6 +99,9 @@ static void clear_reports(void)
 }
 void km_lab_reset(void)
 {
+#if NRF54LM20A_RGB_LAB
+    rgb_lab_off();
+#endif
 #if NRF54LM20A_ENCODER_REMAP
     test_valid=false;
     memset(&test_raw,0,sizeof(test_raw));
@@ -140,6 +146,9 @@ int km_lab_init(void)
 }
 void km_lab_fault(int rc)
 {
+#if NRF54LM20A_RGB_LAB
+    rgb_lab_off();
+#endif
     if(failed)return;
     failed=true;armed=false;reason=rc;++faults;
 #if NRF54LM20A_ENCODER_REMAP
@@ -368,6 +377,9 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_USB_DFU
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);
+#if NRF54LM20A_RGB_LAB
+        if(q[1]>=RGB_INFO&&q[1]<=RGB_OFF)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
+#endif
         if(dfu_usb_locked()){
             switch(q[1]){
             case 0x01:case RAW_API_PROFILE_GET:case RAW_API_LAYER_GET:

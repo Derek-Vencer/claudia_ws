@@ -16,6 +16,9 @@
 #include "raw_api.h"
 #if NRF54LM20A_USB_DFU
 #include "dfu_usb.h"
+#if NRF54LM20A_RGB_LAB
+#include "rgb_lab.h"
+#endif
 #endif
 #endif
 #if NRF54LM20A_KEYMAP_HID
@@ -361,7 +364,13 @@ static int usb_start(void)
     return 0;
 }
 #if NRF54LM20A_USB_DFU
-bool dfu_lab_keyboard_idle(void){return !atomic_get(&busy);}
+bool dfu_lab_keyboard_idle(void)
+{
+#if NRF54LM20A_RGB_LAB
+    if(!rgb_lab_quiet())return false;
+#endif
+    return !atomic_get(&busy);
+}
 bool dfu_lab_link_ok(uint32_t e)
 {
     return (uint32_t)atomic_get(&epoch)==e&&atomic_get(&enabled)&&atomic_get(&ready)&&
@@ -400,6 +409,9 @@ int main(void)
 #endif
 #if NRF54LM20A_USB_DFU
     dfu_usb_init();
+#if NRF54LM20A_RGB_LAB
+    rgb_lab_init();
+#endif
 #endif
     memset(release_report, 0, LAB_REPORT_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {
@@ -498,6 +510,9 @@ int main(void)
 #endif
 #if NRF54LM20A_USB_DFU
         dfu_usb_service(dfu_lab_link_ok((uint32_t)current),raw_api_hid_tx_idle()&&!atomic_get(&busy),(uint32_t)current);
+#if NRF54LM20A_RGB_LAB
+        rgb_lab_service(dfu_lab_link_ok((uint32_t)current),km_lab_dfu_idle()&&!atomic_get(&busy),dfu_usb_locked());
+#endif
 #endif
 #if NRF54LM20A_RAW_API
         raw_api_hid_service(atomic_get(&enabled) && atomic_get(&ready) &&
