@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.2.5.19
-- Opt-in low-current RGB bring-up: CHROMA 216/108 I2C register plans, candidate address probe, shared SDB safety, one pixel with readback, 15-second timeout and explicit off. Private hardware overlay required. No changes to persistent formats, signed DFU or normal keyboard role; target and electrical tests pending.
+- Low-current RGB bring-up: CHROMA 216/108 I2C register plans, candidate address probe, shared SDB safety, one pixel with readback, 15-second timeout and explicit off. Signed keyboard DFU builds automatically include the tracked RGB overlay; no manual private RGB overlay is needed. RGB can be disabled explicitly; non-DFU roles remain unchanged. No changes to persistent formats, signed DFU or normal keyboard role; target and electrical tests pending.
 
 ## v0.2.5.18
 - Add persistent Toggle Key overlay (128 bindings), rising-edge latch, merged HID ownership, runtime Release All, conflicts with Mod Tap/SOCD, TG01 capability. Keep KMP/MT/macro formats and MCUboot upgrade/downgrade. Target build and bench tests pending.
