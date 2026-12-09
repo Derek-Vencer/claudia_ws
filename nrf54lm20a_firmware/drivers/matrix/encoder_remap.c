@@ -24,7 +24,7 @@ bool km_rotary_defaults_ok(const struct km_state *k)
         for(unsigned int l=0;l<KM_LAYERS;++l)
             for(unsigned int s=0;s<KM_ROTARY_S_COUNT;++s){
                 km_action a=k->map[p][l][s][KM_ROTARY_R];
-                if(a!=KM_NONE&&!(l&&a==KM_TRANSPARENT))return false;
+                if(!km_rotary_valid(a,l))return false;
             }
     return true;
 }

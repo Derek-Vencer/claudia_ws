@@ -93,15 +93,23 @@ void km_lab_reset(void)
     memcpy(sent_k,wanted_k,sizeof(sent_k));memcpy(sent_m,wanted_m,sizeof(sent_m));
     k_spin_unlock(&sent_lock,l);
 }
+/* Both blank-storage boot and explicit factory reset validate the same
+ * private compiled map. The four virtual coordinates remain reserved on
+ * the reviewed board; permit only actions the rotary path can emit. */
+static int init_factory_map(struct km_state *k)
+{
+    int rc=km_init_profiles(k,bench_defaults);
+    if(rc)return rc;
+#if NRF54LM20A_ENCODER_REMAP
+    if(!km_rotary_defaults_ok(k))return -EINVAL;
+#endif
+    return 0;
+}
 int km_lab_init(void)
 {
     int rc=km_selftest();if(rc)return -EINVAL;
-    rc=km_init_profiles(&keymap,bench_defaults);
+    rc=init_factory_map(&keymap);
     if(rc)return rc;
-#if NRF54LM20A_ENCODER_REMAP
-    /* Refuse a private default map that uses these physical coordinates. */
-    if(!km_rotary_defaults_ok(&keymap))return -EINVAL;
-#endif
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
 #endif
@@ -272,7 +280,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             if(len>=5&&q[2]=='N'&&q[3]=='V'&&q[4]==1){
                 result=-EBUSY;
                 if(storage_idle()){
-                    result=km_init_profiles(&reset_state,bench_defaults);
+                    result=init_factory_map(&reset_state);
                     if(!result)result=km_nv_factory(&reset_state);
                     if(!result){keymap=reset_state;km_lab_reset();}
                 }

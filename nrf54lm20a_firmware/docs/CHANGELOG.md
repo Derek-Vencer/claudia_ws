@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.11.5
+- Permit supported nonzero rotary actions in the private factory map. Validate virtual defaults on boot and factory reset via the same helper. Preserve existing user records and USB/API/storage formats. Add rotary-default validator coverage. Product-specific defaults remain private; build with the updated local header. Target tests pending.
+
 ## v0.2.5.11.4
 - Add native direct Profile 1/2/3 remap (3001/3002/3003), retain Profile Cycle 3000 and momentary Fn 2001/Fn_1 2002; advertise PC01, save actual profile changes only, report physical layer transitions, add host coverage. No descriptor or storage schema changes. Physical key and target tests pending.
 

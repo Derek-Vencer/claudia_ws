@@ -9,6 +9,7 @@
 #define KM_ROTARY_SLOT(index,step) ((index)*2u+((step)>0?0u:1u))
 bool km_rotary_valid(km_action a,unsigned int layer);
 km_action km_rotary_resolve(const struct km_state *k,unsigned int index,int step);
+/* Validate compiled defaults at reserved virtual coordinates. */
 bool km_rotary_defaults_ok(const struct km_state *k);
 /* Build one press snapshot from an unchanged keyboard/consumer base.
  * Return 30 or KM_MEDIA_REPORT_SIZE for a pulse, 0 for NONE/held, negative for invalid.

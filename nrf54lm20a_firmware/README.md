@@ -71,3 +71,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Extended Consumer remap v0.2.5.11.3](docs/CONSUMER_FULL_V02511_3.md)
 
 - [Profile and momentary layer control remap v0.2.5.11.4](docs/PROFILE_CONTROLS_V02511_4.md)
+
+- [Factory rotary defaults v0.2.5.11.5](docs/FACTORY_DEFAULTS_V02511_5.md)
