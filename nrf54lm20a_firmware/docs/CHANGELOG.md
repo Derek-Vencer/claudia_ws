@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.13
+- Add ten persistent 180-step macros, physical trigger actions, nonblocking keyboard/Consumer playback, transactional A0..A5 API, generation-based logical factory reset. Preserve legacy KMP1/KMP2 reads and existing storage partition, descriptors, SOCD, profile and encoder paths. Target validation pending.
+
 ## v0.2.5.12
 - Add 120 configurable SOCD groups, five modes and B2/B3/B4 RawHID operations, press-time context, debounced last-input arbitration and suppression before NKRO packing. Add optional atomic KMP2 snapshot with legacy KMP1 read/write for cleared tables. Factory reset clears SOCD. Existing private defaults, USB descriptors, matrix and encoder behavior unchanged. Target/hardware validation pending.
 

@@ -34,7 +34,7 @@ static bool valid(km_action a)
 {
     return a == KM_NONE || a == KM_TRANSPARENT || (a >= 4 && a <= 0xe7) ||
            km_consumer_bit(a) >= 0 || a == KM_LAYER(1) || a == KM_LAYER(2) ||
-           km_is_profile_action(a) || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
+           km_is_profile_action(a) || KM_IS_MACRO(a) || (a >= KM_LOCAL(1) && a <= KM_LOCAL(255));
 }
 bool km_action_valid(km_action a,unsigned int layer)
 {

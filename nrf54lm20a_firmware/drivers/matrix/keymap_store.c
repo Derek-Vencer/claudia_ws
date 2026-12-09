@@ -28,9 +28,10 @@ int km_store_encode(const struct km_state *k,uint8_t *out,size_t len)
 {
     if(!k||!out||(len!=KM_STORE_SIZE&&len!=KM_STORE_V1_SIZE)||k->profile>=KM_PROFILES)return -EINVAL;
     bool v2=len==KM_STORE_SIZE;
+    if(!v2&&k->macro_epoch)return -EINVAL;
     if(!km_socd_table_valid((const uint8_t *)k->socd.groups)||(!v2&&km_socd_present(&k->socd)))return -EINVAL;
     memset(out,0,len);memcpy(out,header,sizeof(header));out[9]=k->profile;
-    if(v2){out[3]='2';out[4]=2;}
+    if(v2){out[3]=k->macro_epoch?'3':'2';out[4]=k->macro_epoch?3:2;put32(out+10,k->macro_epoch);}
     size_t n=16;
     for(unsigned int p=0;p<KM_PROFILES;++p)
         for(unsigned int l=0;l<KM_LAYERS;++l)
@@ -48,9 +49,11 @@ int km_store_decode(struct km_state *k,const uint8_t *data,size_t len)
 {
     if(!k||!data||(len!=KM_STORE_SIZE&&len!=KM_STORE_V1_SIZE))return -EINVAL;
     bool v2=len==KM_STORE_SIZE;
-    if(memcmp(data,header,3)||data[3]!=(v2?'2':'1')||data[4]!=(v2?2:1)||
+    bool v3=v2&&data[3]=='3'&&data[4]==3;
+    if(memcmp(data,header,3)||(!v3&&(data[3]!=(v2?'2':'1')||data[4]!=(v2?2:1)))||
        memcmp(data+5,header+5,4)||data[9]>=KM_PROFILES)return -EINVAL;
-    for(unsigned int i=10;i<16;++i)if(data[i])return -EINVAL;
+    if(v3){if(!get32(data+10)||data[14]||data[15])return -EINVAL;}
+    else for(unsigned int i=10;i<16;++i)if(data[i])return -EINVAL;
     if(get32(data+len-4u)!=crc(data,len-4u))return -EIO;
     /* Validate the whole record before changing even one RAM key. */
     size_t n=16;
@@ -73,6 +76,7 @@ int km_store_decode(struct km_state *k,const uint8_t *data,size_t len)
                 }
     km_socd_init(&k->socd);
     if(v2)memcpy(k->socd.groups,data+n,KM_SOCD_TABLE_SIZE);
+    k->macro_epoch=v3?get32(data+10):0;
     k->profile=data[9];km_reset(k);
     return 0;
 }
@@ -99,7 +103,7 @@ static int commit(struct km_store *s,const struct km_state *k)
     if(!s->ready)return -ENODEV;
     /* Empty table keeps v1 encoding; active/disabled configured groups
      * use one CRC-protected v2 record, atomically with all keymaps. */
-    size_t len=km_socd_present(&k->socd)?KM_STORE_SIZE:KM_STORE_V1_SIZE;
+    size_t len=(k->macro_epoch||km_socd_present(&k->socd))?KM_STORE_SIZE:KM_STORE_V1_SIZE;
     int rc=km_store_encode(k,s->record,len);
     if(!rc){
         rc=s->write(s->record,len);

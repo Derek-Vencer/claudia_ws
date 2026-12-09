@@ -75,3 +75,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Factory rotary defaults v0.2.5.11.5](docs/FACTORY_DEFAULTS_V02511_5.md)
 
 - [SOCD v0.2.5.12](docs/SOCD_V02512.md)
+
+- [Macro engine v0.2.5.13](docs/MACRO_V02513.md)

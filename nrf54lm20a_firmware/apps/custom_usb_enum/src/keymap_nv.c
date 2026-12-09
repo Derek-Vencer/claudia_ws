@@ -13,6 +13,7 @@
 
 #define SECTOR_SIZE 4096u
 #define RECORD_ID UINT32_C(0x4b4d0001)
+#define MACRO_ID(i) (UINT32_C(0x4d410001)+(i))
 #define NV_PART DT_NODELABEL(storage_partition)
 BUILD_ASSERT(DT_SAME_NODE(DT_PARENT(DT_PARENT(NV_PART)),DT_NODELABEL(cpuapp_rram)));
 BUILD_ASSERT(PARTITION_OFFSET(storage_partition)==0x1f4000u);
@@ -32,6 +33,52 @@ BUILD_ASSERT(KM_STORE_SIZE+256u<SECTOR_SIZE);
 static struct zms_fs fs;
 static struct km_store store;
 static _Alignas(16) uint8_t verify[KM_STORE_SIZE];
+static _Alignas(16) uint8_t macro_record[KM_MACRO_RECORD_MAX];
+static struct km_macro_slot macro_read;
+static uint32_t max_epoch;
+BUILD_ASSERT(KM_MACRO_RECORD_MAX+256u<SECTOR_SIZE);
+/* Live data <= one map record + ten macro records; ZMS needs free GC sectors.
+ * Only this main-loop owner uses the mounted filesystem. */
+void km_nv_macro_load(struct km_state *k,struct km_macro *m)
+{
+    max_epoch=k->macro_epoch;
+    if(!store.ready)return;
+    for(unsigned int i=0;i<KM_MACRO_COUNT;++i){
+        ssize_t n=zms_get_data_length(&fs,MACRO_ID(i));uint32_t gen=0;
+        if(n==-ENOENT)continue;
+        if(n<16||n>(ssize_t)sizeof(macro_record)||
+           zms_read(&fs,MACRO_ID(i),macro_record,(size_t)n)!=n||
+           km_macro_decode(&macro_read,i,&gen,macro_record,(size_t)n)){
+            nrf54lm20a_usb_debug_printf("[MACRO] LOAD INVALID M%u",i+1);continue;
+        }
+        if(gen>max_epoch)max_epoch=gen;
+        if(!store.blocked&&k->macro_epoch&&gen==k->macro_epoch)m->slots[i]=macro_read;
+    }
+    nrf54lm20a_usb_debug_printf("[MACRO] INIT epoch=%u", (unsigned int)k->macro_epoch);
+}
+int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)
+{
+    struct km_state *k=ctx;
+    if(!k||!store.ready||store.blocked||i>=KM_MACRO_COUNT)return -EIO;
+    if(!k->macro_epoch){
+        if(max_epoch==UINT32_MAX)return -ERANGE;
+        k->macro_epoch=max_epoch+1u;
+        /* Establish durable generation before any macro record is visible. */
+        int rc=km_store_factory(&store,k);
+        if(rc){k->macro_epoch=0;return rc;}
+        max_epoch=k->macro_epoch;
+    }
+    int n=km_macro_encode(slot,i,k->macro_epoch,macro_record,sizeof(macro_record));
+    if(n<0)return n;
+    ssize_t rc=zms_write(&fs,MACRO_ID(i),macro_record,(size_t)n);
+    if(rc<0)return (int)rc;
+    if(rc&&rc!=n)return -EIO;
+    if(zms_get_data_length(&fs,MACRO_ID(i))!=n||
+       zms_read(&fs,MACRO_ID(i),verify,(size_t)n)!=n||
+       memcmp(verify,macro_record,(size_t)n))return -EIO;
+    nrf54lm20a_usb_debug_printf("[MACRO] SAVE OK M%u count=%u epoch=%u",i+1,slot->count,(unsigned int)k->macro_epoch);
+    return 0;
+}
 static int read_record(uint8_t *data,size_t len)
 {
     ssize_t n=zms_get_data_length(&fs,RECORD_ID);
@@ -80,9 +127,12 @@ void km_nv_service(const struct km_state *k,bool idle)
     else if(rc<0)nrf54lm20a_usb_debug_printf("[STORAGE] SAVE FAIL rc=%d attempts=%u blocked=%d",
         rc,store.failures,(int)store.blocked);
 }
-int km_nv_factory(const struct km_state *defaults)
+int km_nv_factory(struct km_state *defaults)
 {
+    if(max_epoch==UINT32_MAX)return -ERANGE;
+    defaults->macro_epoch=max_epoch+1u;
     int rc=km_store_factory(&store,defaults);
+    if(!rc)max_epoch=defaults->macro_epoch;
     nrf54lm20a_usb_debug_printf("[STORAGE] FACTORY_RESET rc=%d writes=%u",rc,(unsigned int)store.writes);
     return rc;
 }

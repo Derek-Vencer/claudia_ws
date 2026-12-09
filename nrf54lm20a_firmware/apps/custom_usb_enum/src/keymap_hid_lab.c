@@ -46,9 +46,11 @@ static bool armed,failed;
 static bool raw_any=true;
 static int64_t last_activity;
 static struct km_state reset_state;
+static struct km_macro macro;
+static struct km_output physical_output;
 static bool storage_idle(void)
 {
-    if(!armed||failed||raw_any||used||k_uptime_get()-last_activity<250)return false;
+    if(!armed||failed||raw_any||used||macro.active!=KM_MACRO_IDLE||k_uptime_get()-last_activity<250)return false;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         if(keymap.previous.s[s]||debounce.stable.s[s]||debounce.candidate.s[s])return false;
     return true;
@@ -61,6 +63,7 @@ void km_lab_storage_service(bool link_idle)
 static int reason;
 static uint32_t faults,changes,unknown,omitted;
 static unsigned int budget;
+static void output_reports(const struct km_output *o);
 static struct nrf54lm20a_matrix_frame last_suppressed;
 static uint8_t wanted_k[KM_KBD_REPORT_SIZE],wanted_m[KM_MEDIA_REPORT_SIZE];
 static uint8_t sent_k[KM_KBD_REPORT_SIZE],sent_m[KM_MEDIA_REPORT_SIZE];
@@ -86,6 +89,7 @@ void km_lab_reset(void)
 #endif
 #if NRF54LM20A_KEYMAP_STORAGE
     raw_any=true;last_activity=k_uptime_get();
+    km_macro_reset(&macro);memset(&physical_output,0,sizeof(physical_output));
 #endif
     km_reset(&keymap);
     memset(&last_suppressed,0,sizeof(last_suppressed));
@@ -114,6 +118,7 @@ int km_lab_init(void)
     if(rc)return rc;
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
+    km_macro_init(&macro);km_nv_macro_load(&keymap,&macro);
 #endif
     km_lab_reset();return 0;
 }
@@ -125,6 +130,9 @@ void km_lab_fault(int rc)
     test_valid=false;
 #endif
     km_reset(&keymap);clear_reports();
+#if NRF54LM20A_KEYMAP_STORAGE
+    km_macro_reset(&macro);memset(&physical_output,0,sizeof(physical_output));
+#endif
     nrf54lm20a_usb_debug_printf("[KEYMAP] FAULT rc=%d; release queued",rc);
 }
 static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned int p,unsigned int l)
@@ -134,6 +142,12 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
     if(budget){--budget;nrf54lm20a_usb_debug_printf("[KEY_EVENT] %s R%u S%u P%u mask=%x action=%04x",
         down?"PRESS":"RELEASE",r,s,p+1,l,(unsigned int)a);}
     else ++omitted;
+    #if NRF54LM20A_KEYMAP_STORAGE
+    if(down&&KM_IS_MACRO(a)){
+        bool started=km_macro_start(&macro,a-KM_MACRO(1),k_uptime_get(),k_cycle_get_32());
+        nrf54lm20a_usb_debug_printf("[MACRO] %s M%u",started?"START":"SKIP",(unsigned int)(a-KM_MACRO(1)+1u));
+    }
+    #endif
     if(down&&km_is_profile_action(a))
         nrf54lm20a_usb_debug_printf("[PROFILE] KEY active=%u action=%04x mask=%x",
             p+1,(unsigned int)a,l);
@@ -186,11 +200,18 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
                 nrf54lm20a_usb_debug_printf("[SOCD] S%u suppressed=%05x",s,(unsigned int)o.suppressed.s[s]);
         last_suppressed=o.suppressed;
     }
+#if NRF54LM20A_KEYMAP_STORAGE
+    physical_output=o;km_macro_merge(&macro,&o);
+#endif
+    output_reports(&o);
+}
+static void output_reports(const struct km_output *o)
+{
     uint16_t old_usage=(uint16_t)(wanted_m[1]|((uint16_t)wanted_m[2]<<8));
-    uint16_t usage=km_consumer_select(o.media,old_usage);
+    uint16_t usage=km_consumer_select(o->media,old_usage);
     uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={
         KM_MEDIA_REPORT_ID,(uint8_t)usage,(uint8_t)(usage>>8)};
-    rc=nrf54lm20a_nkro_encode(&o.keys,kb+1);
+    int rc=nrf54lm20a_nkro_encode(&o->keys,kb+1);
     if(rc){km_lab_fault(rc);return;}
     if(memcmp(kb,wanted_k,sizeof(kb))){
         if(!add(kb,sizeof(kb))){km_lab_fault(-ENOSPC);return;}
@@ -202,6 +223,22 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
         nrf54lm20a_usb_debug_printf("[CONSUMER] queued usage=%04x",(unsigned int)usage);
     }
 }
+#if NRF54LM20A_KEYMAP_STORAGE
+void km_lab_macro_service(bool link_ready)
+{
+    if(!link_ready||failed||!armed)return;
+    if(used)return;
+    uint8_t active=macro.active;
+    uint8_t pos=macro.pos;
+    if(km_macro_tick(&macro,k_uptime_get())){
+        struct km_output o=physical_output;km_macro_merge(&macro,&o);output_reports(&o);
+        if(active!=KM_MACRO_IDLE&&macro.active==KM_MACRO_IDLE)
+            nrf54lm20a_usb_debug_printf("[MACRO] END M%u",active+1u);
+        else if(active!=KM_MACRO_IDLE)
+            nrf54lm20a_usb_debug_printf("[MACRO] STEP M%u step=%u",active+1u,pos);
+    }
+}
+#endif
 #if NRF54LM20A_ENCODER_REMAP
 void km_lab_encoder_step(unsigned int index,int step)
 {
@@ -255,6 +292,7 @@ void km_lab_status(void)
         keymap.profile+1,keymap.layers,(int)armed,reason,used,faults,changes,unknown,omitted);
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_status();
+    nrf54lm20a_usb_debug_printf("[MACRO] active=%u step=%u start=%u done=%u cancel=%u skip=%u",macro.active,macro.pos,(unsigned int)macro.started,(unsigned int)macro.completed,(unsigned int)macro.cancelled,(unsigned int)macro.skipped);
 #endif
 #if NRF54LM20A_ENCODER_REMAP
     nrf54lm20a_usb_debug_printf("[ENCODER_REMAP] pulse=%u skip=%u drop=%u invalid=%u",(unsigned int)rotary_pulses,(unsigned int)rotary_skips,(unsigned int)rotary_drops,(unsigned int)rotary_invalid);
@@ -268,6 +306,15 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+        if(q[1]>=KM_MACRO_CMD_INFO&&q[1]<=KM_MACRO_CMD_STATUS){
+            uint8_t active=macro.active;
+            int rc=km_macro_api(&macro,q,len,out,storage_idle(),k_uptime_get(),km_nv_macro_save,&keymap);
+            if(active!=KM_MACRO_IDLE&&macro.active==KM_MACRO_IDLE){
+                struct km_output o=physical_output;output_reports(&o);
+                nrf54lm20a_usb_debug_printf("[MACRO] CANCEL M%u",active+1u);
+            }
+            return rc;
+        }
         if((q[1]==RAW_API_SOCD_SET||q[1]==RAW_API_SOCD_CLEAR)&&!storage_idle()){
             memset(out,0,RAW_API_SIZE);out[0]=3;out[1]=q[1];out[2]=len>=3?q[2]:KM_SOCD_ALL;return 1;
         }
@@ -293,7 +340,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
                 if(storage_idle()){
                     result=init_factory_map(&reset_state);
                     if(!result)result=km_nv_factory(&reset_state);
-                    if(!result){keymap=reset_state;km_lab_reset();}
+                    if(!result){keymap=reset_state;km_macro_init(&macro);km_lab_reset();}
                 }
             }
             km_nv_reply(&keymap,result,out);
@@ -316,6 +363,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             km_nv_changed();
         if(q[1]==RAW_API_PROFILE_GET&&rc==1){
             out[10]='N';out[11]='V';out[12]=1;
+            out[31]=1; /* macro transaction API capability */
 #if NRF54LM20A_ENCODER_REMAP
             out[13]='E';out[14]='N';out[15]=1;
             out[16]='T';out[17]='S';out[18]=1;

@@ -477,6 +477,11 @@ int main(void)
             atomic_get(&configuration) && !atomic_get(&fault) &&
             !usbd_is_suspended(&enum_usbd), now);
 #endif
+#if NRF54LM20A_KEYMAP_STORAGE
+        km_lab_macro_service(atomic_get(&enabled) && atomic_get(&ready) &&
+            atomic_get(&configuration) && !atomic_get(&fault) && !atomic_get(&busy) &&
+            !usbd_is_suspended(&enum_usbd) && atomic_get(&epoch)==current);
+#endif
 #if NRF54LM20A_RAW_API
         raw_api_hid_service(atomic_get(&enabled) && atomic_get(&ready) &&
             atomic_get(&configuration) && !atomic_get(&fault) && !usbd_is_suspended(&enum_usbd));

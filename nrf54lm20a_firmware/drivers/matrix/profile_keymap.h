@@ -15,6 +15,8 @@
 #define KM_PROFILE_NEXT 0x3000u
 #define KM_PROFILE_SELECT(n) (0x3000u | (n))
 #define KM_LOCAL(n) (0x4000u | (n))
+#define KM_MACRO(n) (0x5000u | (n))
+#define KM_IS_MACRO(a) ((a)>=KM_MACRO(1)&&(a)<=KM_MACRO(10))
 typedef uint16_t km_action;
 typedef km_action km_layers[KM_LAYERS][NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
 struct km_output { struct nrf54lm20a_key_state keys; uint32_t media; struct nrf54lm20a_matrix_frame suppressed; };
@@ -24,6 +26,7 @@ struct km_state {
     struct nrf54lm20a_matrix_frame previous;
     uint8_t profile, layers, forced_layer;
     struct km_socd socd;
+    uint32_t macro_epoch; /* persisted generation; zero means no macro bank */
 };
 typedef void (*km_edge_fn)(unsigned int r, unsigned int s, bool down,
                            km_action action, unsigned int profile, unsigned int layers);
