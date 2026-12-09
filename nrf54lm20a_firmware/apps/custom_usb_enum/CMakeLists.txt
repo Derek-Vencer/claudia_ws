@@ -9,6 +9,7 @@ option(NRF54LM20A_RAW_API "Add opt-in bidirectional RawHID API" OFF)
 option(NRF54LM20A_KEYMAP_STORAGE "Add opt-in RRAM keymap persistence" OFF)
 option(NRF54LM20A_USB_DFU "Add signed MCUboot USB DFU lab" OFF)
 option(NRF54LM20A_ENCODER_REMAP "Add opt-in rotary HID remap and physical test snapshot" OFF)
+include("${CMAKE_CURRENT_SOURCE_DIR}/dfu_build_role.cmake")
 if(NRF54LM20A_ENCODER_REMAP)
   if(NOT NRF54LM20A_KEYMAP_STORAGE OR NOT NRF54LM20A_ENCODER_GPIO OR NOT "$ENV{NRF54LM20A_ENCODER_REMAP_TEST_ENABLE}" STREQUAL "1")
     message(FATAL_ERROR "Rotary remap requires storage, encoder and explicit ENCODER_REMAP_TEST_ENABLE=1")
@@ -217,9 +218,13 @@ if(NRF54LM20A_ENCODER_REMAP)
 endif()
 target_compile_definitions(app PRIVATE NRF54LM20A_USB_DFU=$<BOOL:${NRF54LM20A_USB_DFU}>)
 if(NRF54LM20A_USB_DFU)
-  if(NOT CONFIG_BOOTLOADER_MCUBOOT OR NOT CONFIG_MCUBOOT_BOOTLOADER_MODE_SWAP_USING_OFFSET)
-    message(FATAL_ERROR "USB DFU must use signed offset-swap MCUboot sysbuild")
+  if(NOT CONFIG_BOOTLOADER_MCUBOOT OR NOT CONFIG_MCUBOOT_BOOTLOADER_MODE_SWAP_USING_OFFSET
+      OR NOT CONFIG_USE_DT_CODE_PARTITION OR NOT CONFIG_IMG_MANAGER OR NOT CONFIG_MCUBOOT_IMG_MANAGER
+      OR NOT CONFIG_ZMS OR NOT CONFIG_PSA_CRYPTO OR NOT CONFIG_USBD_HID_SUPPORT
+      OR NOT CONFIG_UDC_DRIVER_HIGH_SPEED_SUPPORT_ENABLED)
+    message(FATAL_ERROR "USB DFU requires full signed offset-swap keyboard configuration")
   endif()
+  message(STATUS "[DFU_CONFIG] MCUboot, image manager, ZMS, PSA and HS HID enabled")
   target_compile_definitions(app PRIVATE NRF54LM20A_DFU_RELEASE=${dfu_release}
     NRF54LM20A_DFU_PUBLIC_KEY_HEADER=\"${dfu_public}\")
   target_include_directories(app PRIVATE ../../subsystems/dfu)

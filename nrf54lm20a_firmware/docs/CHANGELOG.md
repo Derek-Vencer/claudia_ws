@@ -195,3 +195,5 @@
 - Preserve the Windows DK build path. No flash runner or automatic flashing.
 
 Validation status: pending user-side DK keyboard/dongle and custom keyboard build. No product hardware qualification; custom dongle BSP remains pending.
+
+- v0.2.5.14 configure hotfix: select the full keyboard role before Zephyr package initialization under sysbuild. Add build-role selftest and post-configuration checks; preserve version, signing key and layout.

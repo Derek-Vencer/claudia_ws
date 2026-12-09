@@ -86,15 +86,12 @@ case "$role" in
         python3 "$app/scripts/dfu_package.py" public "$key" "$NRF54LM20A_DFU_PUBLIC_HEADER"
         version="${NRF54LM20A_DFU_TEST_VERSION:-$(cat "$app/VERSION.txt")}"
         python3 "$app/scripts/dfu_package.py" version "$version" "$(cat "$app/VERSION.txt")"
-        west build -p always --sysbuild -b "$custom" -d "$dest" "$app/apps/custom_usb_enum" -- \
+        # Scope the role to this west process (including both sysbuild children).
+        # App reads it before find_package(Zephyr), where overlays are selected.
+        NRF54LM20A_DFU_BUILD_ROLE=1 west build -p always --sysbuild -b "$custom" -d "$dest" "$app/apps/custom_usb_enum" -- \
             -DBOARD_ROOT="$app" -DSB_CONFIG_PARTITION_MANAGER=n \
             -DSB_CONFIG_BOOTLOADER_MCUBOOT=y -DSB_CONFIG_MCUBOOT_MODE_SWAP_USING_OFFSET=y \
-            -DSB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\""$key"\" \
-            -Dcustom_usb_enum_NRF54LM20A_USB_ENUM_HS=ON -Dcustom_usb_enum_NRF54LM20A_USB_DEBUG=ON \
-            -Dcustom_usb_enum_NRF54LM20A_MATRIX_GPIO=ON -Dcustom_usb_enum_NRF54LM20A_ENCODER_GPIO=ON \
-            -Dcustom_usb_enum_NRF54LM20A_KEYMAP_HID=ON -Dcustom_usb_enum_NRF54LM20A_RAW_API=ON \
-            -Dcustom_usb_enum_NRF54LM20A_KEYMAP_STORAGE=ON -Dcustom_usb_enum_NRF54LM20A_ENCODER_REMAP=ON \
-            -Dcustom_usb_enum_NRF54LM20A_USB_DFU=ON
+            -DSB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\""$key"\"
         python3 "$app/scripts/dfu_package.py" build "$key" "$dest" "$version"
         ;;
 esac
