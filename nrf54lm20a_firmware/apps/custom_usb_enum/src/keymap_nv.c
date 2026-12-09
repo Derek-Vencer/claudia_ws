@@ -18,6 +18,7 @@
 #define RECORD_ID UINT32_C(0x4b4d0001)
 #define MACRO_ID(i) (UINT32_C(0x4d410001)+(i))
 #define MT_ID UINT32_C(0x4d540001)
+#define TG_ID UINT32_C(0x54470001)
 #define NV_PART DT_NODELABEL(storage_partition)
 BUILD_ASSERT(DT_SAME_NODE(DT_PARENT(DT_PARENT(NV_PART)),DT_NODELABEL(cpuapp_rram)));
 BUILD_ASSERT(PARTITION_OFFSET(storage_partition)==0x1f4000u);
@@ -47,6 +48,9 @@ static _Alignas(16) uint8_t macro_record[KM_MACRO_RECORD_MAX];
 static struct km_macro_slot macro_read;
 static uint32_t max_epoch;
 static _Alignas(16) uint8_t mt_record[KM_MT_RECORD_SIZE];
+static _Alignas(16) uint8_t tg_record[KM_TG_RECORD_SIZE];
+BUILD_ASSERT(KM_TG_RECORD_SIZE+256u<SECTOR_SIZE);
+BUILD_ASSERT(KM_TG_RECORD_SIZE<=KM_STORE_SIZE);
 BUILD_ASSERT(KM_MT_RECORD_SIZE+256u<SECTOR_SIZE);
 BUILD_ASSERT(KM_MACRO_RECORD_MAX+256u<SECTOR_SIZE);
 /* Live data <= one map record + ten macro records; ZMS needs free GC sectors.
@@ -130,6 +134,36 @@ int km_nv_mt_save(void *ctx,const struct km_mt_table *table)
     nrf54lm20a_usb_debug_printf("[MODTAP] SAVE OK epoch=%u",(unsigned int)k->macro_epoch);
     return 0;
 }
+void km_nv_tg_load(const struct km_state *k,struct km_toggle *t)
+{
+    if(!store.ready)return;
+    ssize_t n=zms_get_data_length(&fs,TG_ID);
+    if(n==-ENOENT)return;
+    uint32_t epoch=0;
+    if(n!=(ssize_t)sizeof(tg_record)||zms_read(&fs,TG_ID,tg_record,sizeof(tg_record))!=n||
+       km_tg_decode(&t->stage,&epoch,tg_record,sizeof(tg_record))){
+        nrf54lm20a_usb_debug_printf("[TOGGLE] LOAD INVALID; explicit SET/CLEAR to repair");return;
+    }
+    if(epoch>max_epoch)max_epoch=epoch;
+    if(!store.blocked&&k->macro_epoch&&epoch==k->macro_epoch)t->config=t->stage;
+    km_tg_reset(t);
+    nrf54lm20a_usb_debug_printf("[TOGGLE] INIT epoch=%u match=%d",(unsigned int)epoch,(int)(epoch==k->macro_epoch));
+}
+int km_nv_tg_save(void *ctx,const struct km_tg_table *table)
+{
+    struct km_state *k=ctx;
+    if(!km_nv_mt_ready())return -EIO;
+    int rc=ensure_epoch(k);if(rc)return rc;
+    rc=km_tg_encode(table,k->macro_epoch,tg_record,sizeof(tg_record));if(rc)return rc;
+    ssize_t n=zms_write(&fs,TG_ID,tg_record,sizeof(tg_record));
+    if(n<0)return (int)n;
+    if(n&&n!=(ssize_t)sizeof(tg_record))return -EIO;
+    if(zms_get_data_length(&fs,TG_ID)!=(ssize_t)sizeof(tg_record)||
+       zms_read(&fs,TG_ID,verify,sizeof(tg_record))!=(ssize_t)sizeof(tg_record)||
+       memcmp(verify,tg_record,sizeof(tg_record)))return -EIO;
+    nrf54lm20a_usb_debug_printf("[TOGGLE] SAVE OK epoch=%u",(unsigned int)k->macro_epoch);
+    return 0;
+}
 static int read_record(uint8_t *data,size_t len)
 {
     ssize_t n=zms_get_data_length(&fs,RECORD_ID);
@@ -201,6 +235,7 @@ void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32])
     sys_put_le32((uint32_t)store.error,out+12);
     sys_put_le32((uint32_t)operation_rc,out+16);
     out[20]='M';out[21]='T';out[22]=1;
+    out[23]='T';out[24]='G';out[25]=1;
 }
 void km_nv_status(void)
 {

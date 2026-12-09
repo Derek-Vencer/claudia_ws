@@ -62,7 +62,7 @@ static bool storage_idle(void)
 #if NRF54LM20A_USB_DFU
 bool km_lab_dfu_idle(void)
 {
-    return storage_idle()&&macro.editing==KM_MACRO_IDLE;
+    return storage_idle()&&macro.editing==KM_MACRO_IDLE&&!km_tg_active(&modtap.toggle);
 }
 #endif
 void km_lab_storage_service(bool link_idle)
@@ -134,6 +134,7 @@ int km_lab_init(void)
     km_nv_init(&keymap); /* On error, keep verified defaults; do not auto overwrite. */
     km_macro_init(&macro);km_nv_macro_load(&keymap,&macro);
     km_mt_init(&modtap);km_nv_mt_load(&keymap,&modtap);
+    km_nv_tg_load(&keymap,&modtap.toggle);
 #endif
     km_lab_reset();return 0;
 }
@@ -156,7 +157,7 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
     ++changes;
     if(a==KM_NONE&&down){
 #if NRF54LM20A_KEYMAP_STORAGE
-        if(!modtap.key[s][r].phase)++unknown;
+        if(!modtap.key[s][r].phase&&!(modtap.toggle.triggers.s[s]&BIT(r)))++unknown;
 #else
         ++unknown;
 #endif
@@ -212,6 +213,7 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     uint8_t before_layers=keymap.layers;
 #if NRF54LM20A_KEYMAP_STORAGE
     uint32_t clicks=modtap.clicked,holds=modtap.held;
+    uint32_t tg_on=modtap.toggle.on_count,tg_off=modtap.toggle.off_count;
     rc=km_update_modtap(&keymap,&debounce.stable,&o,edge,&modtap,k_uptime_get_32());
 #else
     rc=km_update(&keymap,&debounce.stable,&o,edge);
@@ -240,7 +242,8 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
      * another physical key or the macro engine. */
     for(unsigned int i=0;i<modtap.tap_count&&!failed;++i){
         unsigned int a=modtap.taps[i];
-        if(nrf54lm20a_key_pressed(&o.keys,(uint8_t)a)||DEPTH-used<2u){
+        struct km_output owned=o;km_tg_merge(&modtap.toggle,&owned);
+        if(nrf54lm20a_key_pressed(&owned.keys,(uint8_t)a)||DEPTH-used<2u){
             ++modtap.skipped;continue;
         }
         struct km_output pulse=o;
@@ -249,6 +252,8 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
         if(!failed)output_reports(&o);
         nrf54lm20a_usb_debug_printf("[MODTAP] PULSE action=%04x",a);
     }
+    if(tg_on!=modtap.toggle.on_count||tg_off!=modtap.toggle.off_count)
+        nrf54lm20a_usb_debug_printf("[TOGGLE] active=%u on=%u off=%u",km_tg_active(&modtap.toggle),(unsigned int)modtap.toggle.on_count,(unsigned int)modtap.toggle.off_count);
     if(clicks!=modtap.clicked||holds!=modtap.held)
         nrf54lm20a_usb_debug_printf("[MODTAP] click=%u hold=%u pending=%u late=%u skip=%u",
             (unsigned int)modtap.clicked,(unsigned int)modtap.held,modtap.pending,
@@ -257,6 +262,12 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 }
 static void output_reports(const struct km_output *o)
 {
+#if NRF54LM20A_KEYMAP_STORAGE
+    /* Physical, macro and latched toggle owners are unioned. A release
+     * by one owner must not release another owner's same HID usage. */
+    struct km_output merged=*o;
+    km_tg_merge(&modtap.toggle,&merged);o=&merged;
+#endif
     uint16_t old_usage=(uint16_t)(wanted_m[1]|((uint16_t)wanted_m[2]<<8));
     uint16_t usage=km_consumer_select(o->media,old_usage);
     uint8_t kb[KM_KBD_REPORT_SIZE]={1},media[KM_MEDIA_REPORT_SIZE]={
@@ -342,6 +353,7 @@ void km_lab_status(void)
         keymap.profile+1,keymap.layers,(int)armed,reason,used,faults,changes,unknown,omitted);
 #if NRF54LM20A_KEYMAP_STORAGE
     km_nv_status();
+    nrf54lm20a_usb_debug_printf("[TOGGLE] active=%u on=%u off=%u",km_tg_active(&modtap.toggle),(unsigned int)modtap.toggle.on_count,(unsigned int)modtap.toggle.off_count);
     nrf54lm20a_usb_debug_printf("[MODTAP] pending=%u click=%u hold=%u late=%u skip=%u",modtap.pending,(unsigned int)modtap.clicked,(unsigned int)modtap.held,(unsigned int)modtap.late,(unsigned int)modtap.skipped);
     nrf54lm20a_usb_debug_printf("[MACRO] active=%u step=%u start=%u done=%u cancel=%u skip=%u",macro.active,macro.pos,(unsigned int)macro.started,(unsigned int)macro.completed,(unsigned int)macro.cancelled,(unsigned int)macro.skipped);
 #endif
@@ -361,6 +373,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             case 0x01:case RAW_API_PROFILE_GET:case RAW_API_LAYER_GET:
             case KM_NV_STATUS_GET:case 0x6b:case RAW_API_KEY_GET:case RAW_API_SOCD_GET:
             case KM_MT_GET:case KM_MT_INFO:
+            case KM_TG_GET:case KM_TG_INFO:
             case KM_MACRO_CMD_INFO:case KM_MACRO_CMD_READ:break;
             case KM_MACRO_CMD_STATUS:if(len>=3&&q[2]==0)break;return -EBUSY;
             default:return -EBUSY;
@@ -381,6 +394,19 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]==KM_NV_STATUS_GET){km_nv_reply(&keymap,0,out);return 1;}
+        if(q[1]>=KM_TG_GET&&q[1]<=KM_TG_RELEASE){
+            int rc=km_tg_api(&modtap,&keymap,q,len,out,storage_idle(),
+                km_nv_mt_ready(),km_nv_tg_save,&keymap);
+            if(rc==1&&(q[1]==KM_TG_SET||q[1]==KM_TG_CLEAR||q[1]==KM_TG_RELEASE)){
+                if(!out[5]){
+                    struct km_output o=physical_output;
+                    km_macro_merge(&macro,&o);output_reports(&o);
+                }
+                nrf54lm20a_usb_debug_printf("[TOGGLE] cmd=%02x slot=%u status=%u active=%u",
+                    q[1],out[4],out[5],km_tg_active(&modtap.toggle));
+            }
+            return rc;
+        }
         if(q[1]>=KM_MT_GET&&q[1]<=KM_MT_INFO){
             int rc=km_mt_api(&modtap,&keymap,q,len,out,storage_idle(),km_nv_mt_ready(),km_nv_mt_save,&keymap);
             if(rc==1&&(q[1]==KM_MT_SET||q[1]==KM_MT_CLEAR))
@@ -388,7 +414,8 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             return rc;
         }
         if(q[1]==RAW_API_SOCD_SET&&len>=12&&q[11]<KM_SOCD_DISABLE&&
-            (km_mt_conflict(&modtap.config,q+3)||km_mt_conflict(&modtap.config,q+7))){
+            (km_mt_conflict(&modtap.config,q+3)||km_mt_conflict(&modtap.config,q+7)||
+             km_tg_conflict(&modtap.toggle.config,q+3)||km_tg_conflict(&modtap.toggle.config,q+7))){
             memset(out,0,RAW_API_SIZE);out[0]=2;out[1]=q[1];out[2]=q[2];return 1;
         }
         if(q[1]>=KM_MACRO_CMD_INFO&&q[1]<=KM_MACRO_CMD_STATUS){

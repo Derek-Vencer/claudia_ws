@@ -83,3 +83,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Bidirectional signed USB DFU v0.2.5.16](docs/USB_DFU_V02516.md)
 
 - [Mod Tap v0.2.5.17](docs/MOD_TAP_V02517.md)
+
+- [Toggle Key v0.2.5.18](docs/TOGGLE_KEY_V02518.md)

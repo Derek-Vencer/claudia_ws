@@ -1,6 +1,7 @@
 #ifndef NRF54LM20A_MOD_TAP_H
 #define NRF54LM20A_MOD_TAP_H
 #include "profile_keymap.h"
+#include "toggle_key.h"
 #include <stddef.h>
 #define KM_MT_COUNT 128u
 #define KM_MT_ENTRY 11u
@@ -17,6 +18,7 @@ struct km_mt_table { uint8_t slots[KM_MT_COUNT][KM_MT_ENTRY]; };
 struct km_mt_key { uint32_t since; uint8_t index,phase; };
 struct km_modtap {
     struct km_mt_table config,stage;
+    struct km_toggle toggle;
     struct km_mt_key key[NRF54LM20A_MATRIX_S][NRF54LM20A_MATRIX_R];
     uint8_t taps[NRF54LM20A_MATRIX_S*NRF54LM20A_MATRIX_R];
     unsigned int tap_count,pending;

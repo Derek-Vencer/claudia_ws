@@ -139,6 +139,7 @@ int km_update_modtap(struct km_state *k,const struct nrf54lm20a_matrix_frame *fr
         pending.s[s]=frame->s[s]&~k->previous.s[s];
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(gone&(UINT32_C(1)<<r)){
             km_mt_up(mt,r,s,now_ms);
+            if(mt)km_tg_release(&mt->toggle,r,s);
             if(emit)emit(r,s,false,k->held[s][r],k->profile,k->layers);
             k->held[s][r]=KM_NONE;
         }
@@ -152,7 +153,7 @@ int km_update_modtap(struct km_state *k,const struct nrf54lm20a_matrix_frame *fr
             for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r){
                 uint32_t bit=UINT32_C(1)<<r;
                 if(!(pending.s[s]&bit))continue;
-                if(km_mt_find(mt,k,r,s)>=0)continue;
+                if(km_mt_find(mt,k,r,s)>=0||(mt&&km_tg_find(&mt->toggle,k,r,s)>=0))continue;
                 km_action a=resolve(k,s,r);
                 if(a!=KM_LAYER(1)&&a!=KM_LAYER(2)&&!km_is_profile_action(a))continue;
                 pending.s[s]&=~bit;
@@ -167,7 +168,10 @@ int km_update_modtap(struct km_state *k,const struct nrf54lm20a_matrix_frame *fr
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         for(unsigned int r=0;r<NRF54LM20A_MATRIX_R;++r)if(pending.s[s]&(UINT32_C(1)<<r)){
             int binding=km_mt_find(mt,k,r,s);
-            km_action a=binding>=0?km_mt_down(mt,(unsigned int)binding,r,s,now_ms,new_keys>1u):resolve(k,s,r);
+            int toggle=mt&&binding<0?km_tg_find(&mt->toggle,k,r,s):-1;
+            km_action a;
+            if(toggle>=0){km_tg_press(&mt->toggle,(unsigned int)toggle,r,s);a=KM_NONE;}
+            else a=binding>=0?km_mt_down(mt,(unsigned int)binding,r,s,now_ms,new_keys>1u):resolve(k,s,r);
             k->held[s][r]=a;
             km_socd_latch(k,r,s);
             if(emit)emit(r,s,true,a,k->profile,k->layers);

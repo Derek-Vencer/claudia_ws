@@ -43,7 +43,7 @@ bool km_mt_table_valid(const struct km_mt_table *t)
 void km_mt_init(struct km_modtap *m){memset(m,0,sizeof(*m));}
 void km_mt_reset(struct km_modtap *m)
 {
-    memset(m->key,0,sizeof(m->key));m->tap_count=m->pending=0;
+    memset(m->key,0,sizeof(m->key));m->tap_count=m->pending=0;km_tg_reset(&m->toggle);
 }
 int km_mt_find(const struct km_modtap *m,const struct km_state *k,unsigned int r,unsigned int s)
 {
@@ -141,7 +141,7 @@ int km_mt_api(struct km_modtap *m,const struct km_state *k,const uint8_t *q,size
     m->stage=m->config;
     if(q[1]==KM_MT_SET){
         if(len<3u+KM_MT_ENTRY||!entry_valid(q+3)||!q[3])return 1;
-        if(km_mt_socd_conflict(k,q+3)){out[5]=2;return 1;}
+        if(km_mt_socd_conflict(k,q+3)||km_tg_conflict(&m->toggle.config,q+3)){out[5]=2;return 1;}
         for(unsigned int j=0;j<KM_MT_COUNT;++j)
             if(j!=i&&!memcmp(m->stage.slots[j],q+3,4)){out[5]=2;return 1;}
         memcpy(m->stage.slots[i],q+3,KM_MT_ENTRY);

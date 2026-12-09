@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.18
+- Add persistent Toggle Key overlay (128 bindings), rising-edge latch, merged HID ownership, runtime Release All, conflicts with Mod Tap/SOCD, TG01 capability. Keep KMP/MT/macro formats and MCUboot upgrade/downgrade. Target build and bench tests pending.
+
 ## v0.2.5.17
 - Add optional Mod Tap two-keycode behavior with independent Click/Hold codes, configurable time and interrupt behavior, 128 overlay slots, verified persistent settings and reset. Keep existing KMP1/2/3 formats, USB descriptors and signed bidirectional DFU. Target validation pending.
 
