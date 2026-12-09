@@ -20,6 +20,9 @@ void km_lab_encoder_step(unsigned int index,int step);
 #if NRF54LM20A_KEYMAP_STORAGE
 void km_lab_storage_service(bool link_idle);
 void km_lab_macro_service(bool link_ready);
+#if NRF54LM20A_USB_DFU
+bool km_lab_dfu_idle(void);
+#endif
 #endif
 int km_lab_get(unsigned int id,uint16_t len,uint8_t *buf);
 #if NRF54LM20A_RAW_API

@@ -146,3 +146,8 @@ void raw_api_hid_status(void)
         (unsigned int)atomic_get(&sent),(unsigned int)atomic_get(&completed),
         (unsigned int)atomic_get(&retry),(int)atomic_get(&fault));
 }
+
+bool raw_api_hid_tx_idle(void)
+{
+    return !pending_valid&&!atomic_get(&busy)&&!atomic_get(&fault);
+}

@@ -12,4 +12,9 @@ void km_nv_macro_load(struct km_state *k,struct km_macro *m);
 int km_nv_macro_save(void *ctx,unsigned int index,const struct km_macro_slot *slot);
 void km_nv_reply(const struct km_state *k,int operation_rc,uint8_t out[32]);
 void km_nv_status(void);
+#if NRF54LM20A_USB_DFU
+bool km_nv_dfu_ready(void);
+int km_nv_dfu_read(uint8_t *data,size_t n);
+int km_nv_dfu_write(const uint8_t *data,size_t n);
+#endif
 #endif

@@ -1,5 +1,8 @@
 #include "keymap_nv.h"
 #include "debug_hid.h"
+#if NRF54LM20A_USB_DFU
+#include "dfu_usb.h"
+#endif
 #include <errno.h>
 #include <string.h>
 #include <zephyr/device.h>
@@ -25,9 +28,15 @@ BUILD_ASSERT(PARTITION_OFFSET(storage_partition)+PARTITION_SIZE(storage_partitio
 BUILD_ASSERT(IS_ENABLED(CONFIG_SOC_FLASH_NRF_RRAM));
 BUILD_ASSERT(IS_ENABLED(CONFIG_ZMS_DATA_CRC));
 BUILD_ASSERT(!IS_ENABLED(CONFIG_SOC_FLASH_NRF_RRAM_UICR));
+#if NRF54LM20A_USB_DFU
+BUILD_ASSERT(IS_ENABLED(CONFIG_BOOTLOADER_MCUBOOT));
+BUILD_ASSERT(DT_SAME_NODE(DT_CHOSEN(zephyr_code_partition),DT_NODELABEL(slot0_partition)));
+BUILD_ASSERT(PARTITION_OFFSET(slot0_partition)+PARTITION_SIZE(slot0_partition)<=PARTITION_OFFSET(storage_partition));
+#else
 BUILD_ASSERT(!IS_ENABLED(CONFIG_USE_DT_CODE_PARTITION));
 BUILD_ASSERT(CONFIG_FLASH_LOAD_OFFSET==0);
 BUILD_ASSERT(CONFIG_FLASH_LOAD_SIZE==PARTITION_OFFSET(storage_partition));
+#endif
 BUILD_ASSERT(KM_STORE_SIZE+256u<SECTOR_SIZE);
 
 static struct zms_fs fs;
@@ -116,6 +125,9 @@ void km_nv_init(struct km_state *k)
 }
 void km_nv_changed(void)
 {
+#if NRF54LM20A_USB_DFU
+    if(dfu_usb_locked())return;
+#endif
     km_store_changed(&store,k_uptime_get());
 }
 void km_nv_service(const struct km_state *k,bool idle)
@@ -153,3 +165,27 @@ void km_nv_status(void)
         (int)store.ready,(int)store.dirty,(int)store.blocked,store.load,
         store.stored_profile,(unsigned int)store.writes,store.error);
 }
+
+#if NRF54LM20A_USB_DFU
+#define DFU_META_ID UINT32_C(0x4b444631)
+bool km_nv_dfu_ready(void)
+{
+    return store.ready&&!store.blocked&&!store.dirty&&!store.error;
+}
+int km_nv_dfu_read(uint8_t *data,size_t n)
+{
+    if(!km_nv_dfu_ready()||n!=KDF_MANIFEST)return -EIO;
+    ssize_t len=zms_get_data_length(&fs,DFU_META_ID);
+    if(len!=(ssize_t)n)return len<0?(int)len:-EINVAL;
+    return zms_read(&fs,DFU_META_ID,data,n)==(ssize_t)n?0:-EIO;
+}
+int km_nv_dfu_write(const uint8_t *data,size_t n)
+{
+    if(!km_nv_dfu_ready()||n!=KDF_MANIFEST)return -EIO;
+    ssize_t rc=zms_write(&fs,DFU_META_ID,data,n);
+    if(rc<0)return (int)rc;
+    if(rc&&rc!=(ssize_t)n)return -EIO;
+    rc=km_nv_dfu_read(verify,n);
+    return rc<0?(int)rc:memcmp(data,verify,n)?-EIO:0;
+}
+#endif

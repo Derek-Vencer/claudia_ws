@@ -77,3 +77,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [SOCD v0.2.5.12](docs/SOCD_V02512.md)
 
 - [Macro engine v0.2.5.13](docs/MACRO_V02513.md)
+
+- [Signed wired USB DFU lab v0.2.5.14](docs/USB_DFU_V02514.md)

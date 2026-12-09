@@ -14,6 +14,9 @@
 #if NRF54LM20A_RAW_API
 #include "raw_api_hid.h"
 #include "raw_api.h"
+#if NRF54LM20A_USB_DFU
+#include "dfu_usb.h"
+#endif
 #endif
 #if NRF54LM20A_KEYMAP_HID
 #include "keymap_hid_lab.h"
@@ -357,6 +360,14 @@ static int usb_start(void)
     printk("[USB] init complete; waiting for VBUS_READY (may already be queued)\n");
     return 0;
 }
+#if NRF54LM20A_USB_DFU
+bool dfu_lab_keyboard_idle(void){return !atomic_get(&busy);}
+bool dfu_lab_link_ok(uint32_t e)
+{
+    return (uint32_t)atomic_get(&epoch)==e&&atomic_get(&enabled)&&atomic_get(&ready)&&
+        atomic_get(&configuration)&&!atomic_get(&fault)&&!usbd_is_suspended(&enum_usbd);
+}
+#endif
 int main(void)
 {
     printk("\nnRF54LM20A custom USB enumeration lab v" NRF54LM20A_FW_VERSION "\n");
@@ -386,6 +397,9 @@ int main(void)
     rc=raw_api_selftest();
     if(rc){printk("[RAW_API_SELFTEST] FAIL line=%d\n",rc);return 1;}
     printk("[RAW_API_SELFTEST] PASS\n");
+#endif
+#if NRF54LM20A_USB_DFU
+    dfu_usb_init();
 #endif
     memset(release_report, 0, LAB_REPORT_SIZE);
     if (!lab_enable || !NRF54LM20A_USB_VID || !NRF54LM20A_USB_PID || !NRF54LM20A_USB_POWER_MA) {
@@ -481,6 +495,9 @@ int main(void)
         km_lab_macro_service(atomic_get(&enabled) && atomic_get(&ready) &&
             atomic_get(&configuration) && !atomic_get(&fault) && !atomic_get(&busy) &&
             !usbd_is_suspended(&enum_usbd) && atomic_get(&epoch)==current);
+#endif
+#if NRF54LM20A_USB_DFU
+        dfu_usb_service(dfu_lab_link_ok((uint32_t)current),raw_api_hid_tx_idle()&&!atomic_get(&busy),(uint32_t)current);
 #endif
 #if NRF54LM20A_RAW_API
         raw_api_hid_service(atomic_get(&enabled) && atomic_get(&ready) &&

@@ -17,6 +17,9 @@ static uint32_t test_seq,rotary_pulses,rotary_skips,rotary_drops,rotary_invalid;
 #endif
 #if NRF54LM20A_KEYMAP_STORAGE
 #include "keymap_nv.h"
+#if NRF54LM20A_USB_DFU
+#include "dfu_usb.h"
+#endif
 #endif
 
 /* Explicit IDs preserve the keyboard bitmap and separate consumer controls.
@@ -55,8 +58,17 @@ static bool storage_idle(void)
         if(keymap.previous.s[s]||debounce.stable.s[s]||debounce.candidate.s[s])return false;
     return true;
 }
+#if NRF54LM20A_USB_DFU
+bool km_lab_dfu_idle(void)
+{
+    return storage_idle()&&macro.editing==KM_MACRO_IDLE;
+}
+#endif
 void km_lab_storage_service(bool link_idle)
 {
+#if NRF54LM20A_USB_DFU
+    if(dfu_usb_locked())return;
+#endif
     km_nv_service(&keymap,link_idle&&storage_idle());
 }
 #endif
@@ -302,6 +314,29 @@ void km_lab_status(void)
 #if NRF54LM20A_RAW_API
 int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 {
+#if NRF54LM20A_USB_DFU
+    if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
+        if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);
+        if(dfu_usb_locked()){
+            switch(q[1]){
+            case 0x01:case RAW_API_PROFILE_GET:case RAW_API_LAYER_GET:
+            case KM_NV_STATUS_GET:case 0x6b:case RAW_API_KEY_GET:case RAW_API_SOCD_GET:
+            case KM_MACRO_CMD_INFO:case KM_MACRO_CMD_READ:break;
+            case KM_MACRO_CMD_STATUS:if(len>=3&&q[2]==0)break;return -EBUSY;
+            default:return -EBUSY;
+            }
+        }
+    }
+#endif
+#if !NRF54LM20A_USB_DFU
+    /* Capability probe only. A direct-boot image has no write/update path. */
+    if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa&&q[1]==0xd0){
+        memset(out,0,RAW_API_SIZE);out[0]='D';out[1]='F';out[2]=1;out[3]=0xd0;
+        uint32_t e=(uint32_t)(-ENOTSUP);
+        for(unsigned int i=0;i<4;++i)out[4+i]=(uint8_t)(e>>(8*i));
+        out[28]=0x30;out[29]=0x32;out[30]=0x4d;out[31]=0x4c;return 1;
+    }
+#endif
     if(failed&&q&&len>=2&&q[0]==0xfa&&q[1]==RAW_API_LAYER_SET)return -EIO;
 #if NRF54LM20A_KEYMAP_STORAGE
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){

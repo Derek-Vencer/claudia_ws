@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.5.14
+- Add opt-in signed USB RawHID DFU lab, MCUboot offset-swap sysbuild, signed manifest and staged image SHA-256 verification, explicit trial/confirm/revert and private signing-key workflow. Preserve legacy direct-boot target and keymap/SOCD/macro storage. Target build and PCBA migration require validation.
+
 ## v0.2.5.13
 - Add ten persistent 180-step macros, physical trigger actions, nonblocking keyboard/Consumer playback, transactional A0..A5 API, generation-based logical factory reset. Preserve legacy KMP1/KMP2 reads and existing storage partition, descriptors, SOCD, profile and encoder paths. Target validation pending.
 

@@ -10,8 +10,8 @@ dk="nrf54lm20dk/nrf54lm20a/cpuapp"
 custom="nrf54lm20a_kbd/nrf54lm20a/cpuapp"
 
 case "$role" in
-    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug|custom-api-debug|custom-storage-debug|custom-keyboard-test-debug) ;;
-    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug|custom-api-debug|custom-storage-debug|custom-keyboard-test-debug]" >&2; exit 2 ;;
+    all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug|custom-api-debug|custom-storage-debug|custom-keyboard-test-debug|custom-usb-dfu-debug) ;;
+    *) echo "Usage: bash scripts/build.sh [all|regression|keyboard|dongle|custom-keyboard|usb-dk|usb-dk-8k|ble-dk|rf-ptx-dk|rf-prx-dk|dongle-bridge-dk|custom-usb-enum|custom-usb-hs|custom-usb-debug|custom-matrix-debug|custom-encoder-debug|custom-keymap-debug|custom-api-debug|custom-storage-debug|custom-keyboard-test-debug|custom-usb-dfu-debug]" >&2; exit 2 ;;
 esac
 command -v west >/dev/null || {
     echo "ERROR: launch Nordic v3.4.3 toolchain shell first." >&2; exit 1;
@@ -76,5 +76,26 @@ case "$role" in
     custom-api-debug) build_one "$custom" custom_usb_enum keyboard_custom_api_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON -DNRF54LM20A_ENCODER_GPIO=ON -DNRF54LM20A_KEYMAP_HID=ON -DNRF54LM20A_RAW_API=ON ;;
     custom-storage-debug) build_one "$custom" custom_usb_enum keyboard_custom_storage_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON -DNRF54LM20A_ENCODER_GPIO=ON -DNRF54LM20A_KEYMAP_HID=ON -DNRF54LM20A_RAW_API=ON -DNRF54LM20A_KEYMAP_STORAGE=ON ;;
     custom-keyboard-test-debug) build_one "$custom" custom_usb_enum keyboard_custom_keyboard_test_debug -- -DNRF54LM20A_USB_ENUM_HS=ON -DNRF54LM20A_USB_DEBUG=ON -DNRF54LM20A_MATRIX_GPIO=ON -DNRF54LM20A_ENCODER_GPIO=ON -DNRF54LM20A_KEYMAP_HID=ON -DNRF54LM20A_RAW_API=ON -DNRF54LM20A_KEYMAP_STORAGE=ON -DNRF54LM20A_ENCODER_REMAP=ON ;;
+    custom-usb-dfu-debug)
+        [[ "${NRF54LM20A_USB_DFU_TEST_ENABLE:-0}" == 1 ]] || { echo "Explicit DFU test enable required"; exit 2; }
+        key="${NRF54LM20A_DFU_SIGN_KEY:?Set absolute path to private P-256 lab signing key}"
+        [[ "$key" = /* && -f "$key" ]] || { echo "Invalid signing key path"; exit 2; }
+        dest="$out/keyboard_custom_usb_dfu_debug"
+        mkdir -p "$dest-private"
+        export NRF54LM20A_DFU_PUBLIC_HEADER="$dest-private/dfu_public.h"
+        python3 "$app/scripts/dfu_package.py" public "$key" "$NRF54LM20A_DFU_PUBLIC_HEADER"
+        version="${NRF54LM20A_DFU_TEST_VERSION:-$(cat "$app/VERSION.txt")}"
+        python3 "$app/scripts/dfu_package.py" version "$version" "$(cat "$app/VERSION.txt")"
+        west build -p always --sysbuild -b "$custom" -d "$dest" "$app/apps/custom_usb_enum" -- \
+            -DBOARD_ROOT="$app" -DSB_CONFIG_PARTITION_MANAGER=n \
+            -DSB_CONFIG_BOOTLOADER_MCUBOOT=y -DSB_CONFIG_MCUBOOT_MODE_SWAP_USING_OFFSET=y \
+            -DSB_CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\""$key"\" \
+            -Dcustom_usb_enum_NRF54LM20A_USB_ENUM_HS=ON -Dcustom_usb_enum_NRF54LM20A_USB_DEBUG=ON \
+            -Dcustom_usb_enum_NRF54LM20A_MATRIX_GPIO=ON -Dcustom_usb_enum_NRF54LM20A_ENCODER_GPIO=ON \
+            -Dcustom_usb_enum_NRF54LM20A_KEYMAP_HID=ON -Dcustom_usb_enum_NRF54LM20A_RAW_API=ON \
+            -Dcustom_usb_enum_NRF54LM20A_KEYMAP_STORAGE=ON -Dcustom_usb_enum_NRF54LM20A_ENCODER_REMAP=ON \
+            -Dcustom_usb_enum_NRF54LM20A_USB_DFU=ON
+        python3 "$app/scripts/dfu_package.py" build "$key" "$dest" "$version"
+        ;;
 esac
 echo "Build complete. Compile-test images only; DO NOT flash nRF54LM20A PCBA."
