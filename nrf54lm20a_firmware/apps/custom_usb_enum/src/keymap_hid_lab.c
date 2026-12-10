@@ -171,6 +171,7 @@ static int perform_factory_reset(void)
     return rc;
 }
 #endif
+unsigned int km_lab_active_profile(void){return keymap.profile;}
 int km_lab_init(void)
 {
     int rc=km_selftest();if(rc)return -EINVAL;
@@ -295,7 +296,12 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 #if NRF54LM20A_KEYMAP_STORAGE
     /* One dirty transition per actual final profile change, never on
      * a redundant direct selection or a momentary layer action. */
-    if(keymap.profile!=before_profile)km_nv_changed();
+    if(keymap.profile!=before_profile){
+        km_nv_changed();
+#if NRF54LM20A_RGB_LAB
+        rgb_lab_profile_changed(keymap.profile);
+#endif
+    }
 #endif
     if(keymap.layers!=before_layers)
         nrf54lm20a_usb_debug_printf("[LAYER] KEY P%u active=%u mask=%x",
@@ -542,6 +548,9 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
     int rc=raw_api_dispatch(&keymap,NRF54LM20A_FW_VERSION,q,len,out);
 #if NRF54LM20A_KEYMAP_STORAGE
     if(rc>=0){
+#if NRF54LM20A_RGB_LAB
+        if(keymap.profile!=old_profile)rgb_lab_profile_changed(keymap.profile);
+#endif
         if(keymap.profile!=old_profile||keymap.socd.revision!=old_socd_revision||
            (key_set&&old_action!=keymap.map[q[2]-1u][q[3]][q[5]][q[4]]))
             km_nv_changed();

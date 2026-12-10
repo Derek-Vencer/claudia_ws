@@ -99,3 +99,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [RGB Dual-Layer, Keypress Light and Unified Settings v0.2.5.27](docs/RGB_DUAL_V02527.md) (bench; Test App v0.1.22).
 
 - [Independent Keypress Light, DFU temporary pause and Fn+Esc factory reset v0.2.5.28](docs/RGB_INDEPENDENT_V02528.md) (bench; Test App v0.1.23).
+
+- [Per-profile RGB settings v0.2.5.29](docs/RGB_PROFILE_V02529.md) (bench; Test App v0.1.24).

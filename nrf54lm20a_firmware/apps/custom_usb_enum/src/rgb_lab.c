@@ -1,5 +1,6 @@
 #include "rgb_lab.h"
 #include "rgb_fx_lab.h"
+#include "keymap_hid_lab.h"
 #include "chroma.h"
 #include "debug_hid.h"
 #include <errno.h>
@@ -20,7 +21,7 @@ static const uint8_t addresses[]={DT_PROP_BY_IDX(NODE,addresses,0),DT_PROP_BY_ID
 enum {IDLE,PROBING,RESETTING,PROGRAMMING,LIT,FAULT};
 enum {PREPARE,ENABLE,UPDATE,VERIFY};
 static bool configured,ready,link_up,dark=true,only_probe,static_mode,multi_mode,boot_pending;
-static bool dfu_paused,dfu_resume_pending;
+static bool dfu_paused,dfu_resume_pending,profile_pending;
 static uint8_t scope,brightness,work_chip,phase,multi_count;
 static uint8_t state,ack,media,chip,sw,group,r,g,b,probe_idx,reset_idx;
 static size_t pos;
@@ -67,13 +68,20 @@ void rgb_lab_init(void)
         for(unsigned int j=0;j<i;++j)if(addresses[j]==addresses[i]){fail(-EINVAL);return;}
     }
     ready=true;state=IDLE;boot_pending=true;
-    rgb_fx_load_settings();
+    rgb_fx_load_settings(km_lab_active_profile());
     (void)chroma_reset_plan(&reset);
     nrf54lm20a_usb_debug_printf("[RGB] READY; output off; GCC cap=%u",CHROMA_GCC_LAB);
 }
 void rgb_lab_factory_reset(void)
 {
-    rgb_lab_off();rgb_fx_load_settings();rgb_fx_reset_notice();boot_pending=ready;
+    rgb_lab_off();rgb_fx_load_settings(km_lab_active_profile());rgb_fx_reset_notice();boot_pending=ready;profile_pending=false;
+}
+void rgb_lab_profile_changed(unsigned int profile)
+{
+    if(!ready||!rgb_fx_select_profile(profile))return;
+    rgb_lab_off();
+    if(dfu_paused){dfu_resume_pending=true;boot_pending=false;profile_pending=false;}
+    else{boot_pending=true;profile_pending=true;}
 }
 bool rgb_lab_dfu_paused(void)
 {
@@ -131,7 +139,7 @@ void rgb_lab_service(bool link,bool idle,bool locked)
     if(!ready)return;
     /* An explicit temporary DFU pause is not a user OFF and never saves.
      * Link loss/suspend remains fail-dark and cancels the pending resume. */
-    if(!link&&dfu_paused){dfu_paused=false;dfu_resume_pending=false;boot_pending=false;}
+    if(!link&&dfu_paused){dfu_paused=false;dfu_resume_pending=false;boot_pending=false;profile_pending=false;}
     if(!rgb_fx_quiet()){if(!link||locked||dfu_paused)rgb_fx_stop();return;}
     if(!link||locked||dfu_paused){
         if(!rgb_lab_quiet())rgb_lab_off();
@@ -146,7 +154,7 @@ void rgb_lab_service(bool link,bool idle,bool locked)
         return;
     }
     if(!busy_state()){
-        if(boot_pending&&idle&&state==IDLE&&dark&&rgb_fx_boot())boot_pending=false;
+        if(boot_pending&&(idle||profile_pending)&&state==IDLE&&dark&&rgb_fx_boot()){boot_pending=false;profile_pending=false;}
         return;
     }
     if(!idle){fail(-EBUSY);return;}
@@ -244,7 +252,7 @@ static int dfu_pause_api(const uint8_t *q,size_t len,uint8_t out[32],bool locked
     else if(op==1u){
         if(!dfu_paused){
             dfu_resume_pending=boot_pending||rgb_fx_resumable();
-            dfu_paused=true;boot_pending=false;
+            dfu_paused=true;boot_pending=false;profile_pending=false;
         }
         rgb_lab_off();
     }else if(op==2u&&dfu_paused){
@@ -267,14 +275,15 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
         return result;
     }
     if(q[1]>=RGB_FX_SET){
-        if(q[1]==RGB_FX_SET&&!locked&&!dfu_paused)boot_pending=false;
+        if(q[1]==RGB_FX_SET&&!locked&&!dfu_paused&&rgb_fx_profile_guard(q,len)){boot_pending=false;profile_pending=false;}
         return rgb_fx_api(q,len,out,ready&&link_up&&!locked&&!dfu_paused,idle&&rgb_lab_quiet());
     }
-    if(q[1]!=RGB_INFO&&!locked&&!dfu_paused)boot_pending=false;
+    if(q[1]!=RGB_INFO&&!locked&&!dfu_paused&&(q[1]!=RGB_OFF||rgb_fx_profile_guard(q,len)||!q[30])){boot_pending=false;profile_pending=false;}
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){
-        if(!configured)rc=-ENODEV;else {if(!locked&&!dfu_paused)rgb_fx_user_off();rgb_lab_off();rc=last_rc;}
+        if(len==32u&&q[30]==0xa9u&&!rgb_fx_profile_guard(q,len))rc=-ESTALE;
+        else if(!configured)rc=-ENODEV;else {if(!locked&&!dfu_paused)rgb_fx_user_off();rgb_lab_off();rc=last_rc;}
     }else if(!ready)rc=-ENODEV;
     else if(!link_up||!idle||locked||dfu_paused||busy_state()||!rgb_fx_quiet())rc=-EBUSY;
     else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;

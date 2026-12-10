@@ -15,7 +15,9 @@
 #define RGB_FX_DFU_PAUSE 0xefu
 void rgb_fx_reset_notice(void);
 void rgb_fx_user_off(void);
-void rgb_fx_load_settings(void);
+void rgb_fx_load_settings(unsigned int profile);
+bool rgb_fx_select_profile(unsigned int profile);
+bool rgb_fx_profile_guard(const uint8_t *q,size_t len);
 bool rgb_fx_boot(void);
 bool rgb_fx_quiet(void);
 bool rgb_fx_running(void);

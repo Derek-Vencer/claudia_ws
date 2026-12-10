@@ -2,6 +2,7 @@
  * the bus or SDB simultaneously. Main loop never waits for I2C or worker. */
 #include "rgb_fx_lab.h"
 #include "rgb_fx.h"
+#include "rgb_profile.h"
 #include "rgb_physical_map.h"
 #include "chroma.h"
 #include "debug_hid.h"
@@ -58,7 +59,9 @@ static int64_t last_activity;
 static uint32_t ripple_pool_dropped;
 static uint16_t effective_q8,avg_fps100,avg_ms10,max_ms;
 static uint8_t power_state,actual_fast;
-static bool settings_saved;
+static bool settings_saved,shared_saved;
+static struct fx_profiles profiles;
+static uint32_t profile_revision;
 static void decode_power(struct fx_power_config *p,const uint8_t d[7])
 {
     p->timeout=sys_get_le16(d);p->standby_pct=d[2];
@@ -80,28 +83,100 @@ static struct fx_saved current_settings(void)
     struct fx_saved s={config,power,keypress,rgb_enabled,reverse_wave};
     k_spin_unlock(&guard,k);return s;
 }
+static bool same_power(const struct fx_power_config *a,const struct fx_power_config *b)
+{
+    return a->timeout==b->timeout&&a->standby_pct==b->standby_pct&&a->down_ms==b->down_ms&&a->up_ms==b->up_ms;
+}
+static int save_shared(const struct fx_power_config *p)
+{
+    if(shared_saved&&same_power(p,&power))return 0;
+    uint8_t d[7];sys_put_le16(p->timeout,d);d[2]=p->standby_pct;
+    sys_put_le16(p->down_ms,d+3);sys_put_le16(p->up_ms,d+5);
+    return km_nv_rgb_shared_write(d);
+}
+static void capture_active(void)
+{
+    struct fx_saved s=current_settings();
+    fx_profiles_capture(&profiles,&s,&scene,settings_saved);
+}
 static int save_settings(const struct fx_saved *s,const struct fx_scene *custom)
 {
-    /* All config mutations and ZMS calls have the same main-loop owner.
-     * Worker only snapshots scene under guard; it never mutates custom/layout. */
+    /* One main-loop owner serializes config, profile changes and ZMS.
+     * Save current profile plus shared standby; never write on switching. */
+    int rc=save_shared(&s->power);
+    if(rc)return rc;
     fx_settings_pack(settings_data,s,custom);
-    return km_nv_rgb_full_write(settings_data,sizeof(settings_data));
+    rc=km_nv_rgb_profile_write(profiles.active,settings_data,sizeof(settings_data));
+    return rc;
 }
-void rgb_fx_load_settings(void)
+void rgb_fx_load_settings(unsigned int profile)
 {
     struct fx_saved s;fx_settings_defaults(&s,&settings_scene);
     int rc=km_nv_rgb_full_read(settings_data,sizeof(settings_data));
-    bool saved=!rc&&fx_settings_unpack(settings_data,&s,&settings_scene);
-    if(!saved){
+    bool legacy=!rc&&fx_settings_unpack(settings_data,&s,&settings_scene);
+    bool standby_legacy=legacy;
+    if(!legacy){
         fx_settings_defaults(&s,&settings_scene);
-        /* Only migrate the old 7-byte standby record when v27 record absent.
-         * Stale epoch / corrupt v27 record never resurrects older settings. */
         if(rc==-ENOENT){
             uint8_t d[7];struct fx_power_config p;
-            if(!km_nv_rgb_read(d)){decode_power(&p,d);if(fx_power_valid(&p))s.power=p;}
+            if(!km_nv_rgb_read(d)){decode_power(&p,d);if(fx_power_valid(&p)){s.power=p;standby_legacy=true;}}
         }
     }
-    install_settings(&s,saved);
+    struct fx_power_config shared=s.power;
+    fx_settings_pack(settings_data,&s,&settings_scene);
+    fx_profiles_seed(&profiles,settings_data,profile,legacy);
+    uint8_t d[7];rc=km_nv_rgb_shared_read(d);shared_saved=false;
+    if(!rc){
+        struct fx_power_config p;decode_power(&p,d);
+        if(fx_power_valid(&p)){shared=p;shared_saved=true;}
+        else shared=(struct fx_power_config){60,1000,300,15};
+    }else if(rc==-ENOENT)shared_saved=standby_legacy;
+    else shared=(struct fx_power_config){60,1000,300,15};
+    for(unsigned int i=0;i<FX_PROFILE_COUNT;++i){
+        rc=km_nv_rgb_profile_read(i,settings_data,sizeof(settings_data));
+        if(!rc&&fx_settings_unpack(settings_data,&s,&settings_scene)){
+            memcpy(profiles.data[i],settings_data,sizeof(settings_data));profiles.saved_mask|=(uint8_t)(1u<<i);
+        }else if(rc!=-ENOENT){
+            fx_settings_defaults(&s,&settings_scene);
+            fx_settings_pack(profiles.data[i],&s,&settings_scene);profiles.saved_mask&=(uint8_t)~(1u<<i);
+        }
+    }
+    (void)fx_profiles_restore(&profiles,profiles.active,&s,&settings_scene,&shared);
+    ++profile_revision;install_settings(&s,(profiles.saved_mask&(1u<<profiles.active))!=0);
+}
+bool rgb_fx_select_profile(unsigned int profile)
+{
+    if(profile>=FX_PROFILE_COUNT||profile==profiles.active)return false;
+    capture_active();
+    struct fx_saved s;struct fx_power_config shared=power;
+    if(!fx_profiles_restore(&profiles,profile,&s,&settings_scene,&shared))return false;
+    rgb_fx_stop();++profile_revision;
+    install_settings(&s,(profiles.saved_mask&(1u<<profile))!=0);
+    return true;
+}
+bool rgb_fx_profile_guard(const uint8_t *q,size_t len)
+{
+    return len==32u&&q[30]==0xa9u&&q[31]==profiles.active+1u;
+}
+static bool profile_mutation(const uint8_t *q,size_t len)
+{
+    return q[1]==RGB_FX_SET||q[1]==RGB_FX_PIXEL||q[1]==RGB_FX_BIND||q[1]==RGB_FX_POWER_SET||
+        ((q[1]==RGB_FX_KEYPRESS||q[1]==RGB_FX_SETTINGS)&&len>=3u&&q[2]);
+}
+static int save_all_profiles(void)
+{
+    capture_active();
+    int rc=save_shared(&power);
+    if(rc)return rc;
+    shared_saved=true;
+    /* Independent records: completed writes remain durable if a later one fails. */
+    for(unsigned int i=0;i<FX_PROFILE_COUNT;++i){
+        rc=km_nv_rgb_profile_write(i,profiles.data[i],FX_SETTINGS_BYTES);
+        if(rc)break;
+        profiles.saved_mask|=(uint8_t)(1u<<i);
+    }
+    settings_saved=(profiles.saved_mask&(1u<<profiles.active))!=0;
+    return rc;
 }
 static void start_session(const struct fx_config *next,int64_t now)
 {
@@ -441,9 +516,9 @@ static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,
                 if(q[10])rc=save_settings(&next,&scene);
                 if(!rc){
                     k_spinlock_key_t k=k_spin_lock(&guard);
-                    if(power.timeout!=p.timeout||power.standby_pct!=p.standby_pct||
-                       power.down_ms!=p.down_ms||power.up_ms!=p.up_ms||reverse_wave!=(q[2]!=0))settings_saved=false;
-                    power=p;reverse_wave=q[2]!=0;if(q[10])settings_saved=true;
+                    if(!same_power(&power,&p))shared_saved=false;
+                    if(reverse_wave!=(q[2]!=0))settings_saved=false;
+                    power=p;reverse_wave=q[2]!=0;if(q[10]){settings_saved=true;shared_saved=true;}
                     k_spin_unlock(&guard,k);
                 }
             }
@@ -456,7 +531,7 @@ static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,
     sys_put_le16(effective_q8,out+12);out[14]=power_state;out[15]=actual_fast;
     sys_put_le32((uint32_t)rc,out+16);sys_put_le16(avg_fps100,out+20);
     sys_put_le16(avg_ms10,out+22);sys_put_le16(max_ms,out+24);
-    out[26]=stats_limited;out[27]=settings_saved;
+    out[26]=stats_limited;out[27]=settings_saved&&shared_saved;
     sys_put_le32(UINT32_MAX-pending_dropped<ripple_pool_dropped?UINT32_MAX:pending_dropped+ripple_pool_dropped,out+28);
     k_spin_unlock(&guard,k);return 1;
 }
@@ -488,23 +563,25 @@ static int keypress_api(const uint8_t *q,size_t len,uint8_t out[32],bool availab
 static int settings_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool idle)
 {
     uint8_t op=len>=3u?q[2]:255u;int rc=0;
-    if(op>2u)rc=-EINVAL;
+    if(op>3u)rc=-EINVAL;
     else if(op){
         if(!available||!idle)rc=-EBUSY;
         else if(op==1u){
             struct fx_saved s=current_settings();rc=save_settings(&s,&scene);
-            if(!rc){k_spinlock_key_t k=k_spin_lock(&guard);settings_saved=true;k_spin_unlock(&guard,k);}
-        }else{
-            struct fx_saved s;fx_settings_defaults(&s,&settings_scene);
+            if(!rc){k_spinlock_key_t k=k_spin_lock(&guard);settings_saved=true;shared_saved=true;k_spin_unlock(&guard,k);}
+        }else if(op==2u){
+            struct fx_saved s;fx_settings_defaults(&s,&settings_scene);s.power=power;
             rc=save_settings(&s,&settings_scene);
-            if(!rc){rgb_fx_stop();install_settings(&s,true);}
-        }
+            if(!rc){rgb_fx_stop();install_settings(&s,true);shared_saved=true;++profile_revision;}
+        }else rc=save_all_profiles();
     }
     memset(out,0,32);out[0]='R';out[1]='L';out[2]=1;out[3]=RGB_FX_SETTINGS;
     k_spinlock_key_t k=k_spin_lock(&guard);
     out[4]=rgb_enabled;out[5]=settings_saved;out[6]=config.mode;out[7]=config.scope;out[8]=config.pct;
     out[9]=config.r;out[10]=config.g;out[11]=config.b;sys_put_le16(config.period,out+12);out[14]=config.fast;out[15]=config.fps;
-    sys_put_le32((uint32_t)rc,out+16);out[20]=op<=2u?op:0;
+    sys_put_le32((uint32_t)rc,out+16);out[20]=op<=3u?op:0;
+    out[21]=profiles.active+1u;out[22]=(profiles.saved_mask&~(1u<<profiles.active))|(settings_saved?(1u<<profiles.active):0u);
+    out[23]=shared_saved;sys_put_le32(profile_revision,out+24);
     k_spin_unlock(&guard,k);return 1;
 }
 static int pixel_get(const uint8_t *q,size_t len,uint8_t out[32])
@@ -525,6 +602,7 @@ static int pixel_get(const uint8_t *q,size_t len,uint8_t out[32])
 int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool can_start)
 {
     if(!q||!out||len<2u||q[0]!=0xfa||q[1]<RGB_FX_SET||q[1]>RGB_FX_PIXEL_GET)return -EINVAL;
+    if(profile_mutation(q,len)&&!rgb_fx_profile_guard(q,len))available=false;
     if(q[1]==RGB_FX_KEYPRESS)return keypress_api(q,len,out,available);
     if(q[1]==RGB_FX_SETTINGS)return settings_api(q,len,out,available,can_start);
     if(q[1]==RGB_FX_PIXEL_GET)return pixel_get(q,len,out);
@@ -533,7 +611,7 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
     if(cmd==RGB_FX_INFO){}
     /* Preserve the old short/zero-padded E6 OFF request as master stop.
      * A complete validated mode-0 configuration is now background OFF only. */
-    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2]&&(len<12u||!q[3])){if(available)rgb_fx_user_off();else rgb_fx_stop();}
+    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2]&&(len<12u||!q[3])){if(available)rgb_fx_user_off();else rc=-EBUSY;}
     else if(!available)rc=-EBUSY;
     else if(cmd==RGB_FX_SET){
         if(len<12u)rc=-EINVAL;

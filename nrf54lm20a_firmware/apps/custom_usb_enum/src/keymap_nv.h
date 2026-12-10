@@ -23,6 +23,10 @@ int km_nv_rgb_read(uint8_t data[7]);
 int km_nv_rgb_write(const uint8_t data[7]);
 int km_nv_rgb_full_read(uint8_t *data,size_t n);
 int km_nv_rgb_full_write(const uint8_t *data,size_t n);
+int km_nv_rgb_profile_read(unsigned int p,uint8_t *data,size_t n);
+int km_nv_rgb_profile_write(unsigned int p,const uint8_t *data,size_t n);
+int km_nv_rgb_shared_read(uint8_t data[7]);
+int km_nv_rgb_shared_write(const uint8_t data[7]);
 #endif
 #if NRF54LM20A_USB_DFU
 bool km_nv_dfu_ready(void);

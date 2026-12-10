@@ -311,6 +311,43 @@ int km_nv_rgb_full_write(const uint8_t *data,size_t n)
     rc=km_nv_rgb_full_read(rgb_check,n);
     return rc?rc:memcmp(data,rgb_check,n)?-EIO:0;
 }
+/* Keep each profile below one sector. Existing v27/v28 record remains a
+ * read-only migration seed; all v29 records carry the keymap factory epoch. */
+#define RGB_PROFILE_ID(p) (UINT32_C(0x52474210)+(p))
+#define RGB_SHARED_ID UINT32_C(0x52474213)
+static int rgb_v29_read(uint32_t id,uint8_t *data,size_t n)
+{
+    if(!rgb_nv_owner||!data||n>FX_SETTINGS_BYTES)return -EINVAL;
+    if(!store.ready||store.blocked)return -EIO;
+    ssize_t len=zms_get_data_length(&fs,id);
+    if(len!=(ssize_t)(5u+n))return len<0?(int)len:-EINVAL;
+    if(zms_read(&fs,id,rgb_record,(size_t)len)!=len)return -EIO;
+    if(rgb_record[0]!=3)return -EINVAL;
+    if(!rgb_nv_owner->macro_epoch||sys_get_le32(rgb_record+1)!=rgb_nv_owner->macro_epoch)return -ESTALE;
+    memcpy(data,rgb_record+5,n);return 0;
+}
+static int rgb_v29_write(uint32_t id,const uint8_t *data,size_t n)
+{
+    if(!rgb_nv_owner||!data||n>FX_SETTINGS_BYTES)return -EINVAL;
+    if(!km_nv_mt_ready()||dfu_usb_locked())return -EBUSY;
+    int rc=ensure_epoch(rgb_nv_owner);if(rc)return rc;
+    rgb_record[0]=3;sys_put_le32(rgb_nv_owner->macro_epoch,rgb_record+1);memcpy(rgb_record+5,data,n);
+    ssize_t len=zms_write(&fs,id,rgb_record,n+5u);
+    if(len<0)return (int)len;
+    if(len&&len!=(ssize_t)(n+5u))return -EIO;
+    rc=rgb_v29_read(id,rgb_check,n);
+    return rc?rc:memcmp(data,rgb_check,n)?-EIO:0;
+}
+int km_nv_rgb_profile_read(unsigned int p,uint8_t *data,size_t n)
+{
+    return p<3u&&n==FX_SETTINGS_BYTES?rgb_v29_read(RGB_PROFILE_ID(p),data,n):-EINVAL;
+}
+int km_nv_rgb_profile_write(unsigned int p,const uint8_t *data,size_t n)
+{
+    return p<3u&&n==FX_SETTINGS_BYTES?rgb_v29_write(RGB_PROFILE_ID(p),data,n):-EINVAL;
+}
+int km_nv_rgb_shared_read(uint8_t data[7]){return rgb_v29_read(RGB_SHARED_ID,data,7);}
+int km_nv_rgb_shared_write(const uint8_t data[7]){return rgb_v29_write(RGB_SHARED_ID,data,7);}
 /* Independent record; keymap factory epoch invalidates previous RGB settings. */
 int km_nv_rgb_read(uint8_t data[7])
 {

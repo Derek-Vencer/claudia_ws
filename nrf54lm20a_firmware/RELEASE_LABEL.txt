@@ -1,1 +1,1 @@
-0.2.5.28 - Independent Keypress Light and Factory Reset Hotkey (bench)
+0.2.5.29 - Per-Profile RGB Lighting Settings (bench)
