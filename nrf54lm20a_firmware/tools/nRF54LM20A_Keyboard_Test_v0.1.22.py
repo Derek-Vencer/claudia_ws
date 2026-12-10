@@ -1293,6 +1293,13 @@ class Client:
         if n.get('toggle'):
             self.tg_supported=True
             if any(e!=(TG_EMPTY,False) for e in self.tg_read_all().values()):raise ProtocolError('Factory reset Toggle readback mismatch')
+        if self.dual_supported:
+            rgb=self.fx_lighting(refresh=True);keys=self.fx_keypress();power=self.fx_power()
+            if not rgb['enabled'] or rgb['args']!=fx_args(4,7,80,(255,0,0),8000,1,30) or keys['args']!=KEYPRESS_DEFAULT or (power['reverse'],power['timeout'],power['pct'],power['down'],power['up'])!=(0,60,15,1000,300):
+                raise ProtocolError('Factory reset RGB settings readback mismatch')
+            for pixel in sorted(FX_PIXEL_SET):
+                entry=pixel_decode(self.rpc(0xEE,pixel),pixel)
+                if entry['rc'] or entry['rgb']!=(0,0,0) or entry['binding']!=0:raise ProtocolError(f'Factory reset custom RGB/binding mismatch {pixel}')
         self.emit('factory_done',len(all_maps))
     def fx_cmd(self,cmd,args=(),check=True):
         if not self.fx_supported:raise ProtocolError('RGB effects require firmware v0.2.5.22 or later.')
@@ -1494,8 +1501,12 @@ class Worker(threading.Thread):
                     watch=None;macro_watch=False;tg_watch=None;rgb_watch=False
                     if self.client:
                         if self.client.rgb_supported:
-                            try:self.client.rgb_run(0xE3)
-                            except Exception:pass # physical USB link loss still shuts down FX; reopen and stop if link remains
+                            try:
+                                # v27 settings distinguish explicit Off from closing a tool.
+                                # Leave continuous FX running; stop legacy diagnostics only.
+                                d=self.client.rgb_cmd(0xE0)
+                                if not self.client.dual_supported or d['mode']!=3:self.client.rgb_run(0xE3)
+                            except Exception:pass # physical USB link loss still shuts down FX
                         self.client.close();self.client=None
                     self.emit('disconnected','Disconnected')
                 elif not self.client:raise ProtocolError('Connect the keyboard first')
@@ -3450,7 +3461,7 @@ def rgb_dual_selftest():
     c.rgb_run(0xE3);c.fx_lighting(1);t.lighting_reboot();assert not c.fx_lighting()['enabled']
     assert c.fx_lighting(2)['saved'];assert c.fx_keypress()['args']==KEYPRESS_DEFAULT and c.fx_lighting()['args'][0]==4 and c.fx_power()['timeout']==60
     assert c.fx_pixel_read(pixel)['rgb']==(0,0,0) and c.fx_pixel_read(pixel)['binding']==0
-    c.fx_keypress(keypress_args(True,2,0,(1,2,3)));c.fx_lighting(1);c.rpc(3,(78,86,1));t.lighting_reboot();assert c.fx_keypress()['args']==KEYPRESS_DEFAULT
+    c.fx_keypress(keypress_args(True,2,0,(1,2,3)));c.fx_lighting(1);c.factory();t.lighting_reboot();assert c.fx_keypress()['args']==KEYPRESS_DEFAULT
     print('[RGB_DUAL_APP_SELFTEST] PASS: KL01/RL01/PX01, all settings save/reload, saved Off, RGB/factory defaults')
 
 def load_physical_map():
