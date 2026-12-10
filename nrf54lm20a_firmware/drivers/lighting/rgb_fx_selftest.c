@@ -6,6 +6,7 @@
 #define CHECK(x) do{if(!(x)){printf("[RGB_FX_SELFTEST] FAIL line=%d\n",__LINE__);return 1;}}while(0)
 static struct fx_scene scene;
 static struct fx_image image;
+static struct fx_ripple_bank waves,first,second;
 static unsigned int nonzero(void)
 {
     unsigned int count=0;
@@ -35,49 +36,81 @@ int main(void)
     CHECK(rgb_wave_hue(0,0)==0&&rgb_wave_hue(1365,512)==0&&rgb_wave_hue(2730,1024)==0);
     CHECK(rgb_physical_distance(0,0,300,400)==500);
     struct fx_config c={FX_STATIC,7,25,255,255,255,30,0,2000};
-    CHECK(fx_config_valid(&c));fx_render(&image,&scene,&c,1000,0);
+    CHECK(fx_config_valid(&c));fx_render(&image,&scene,&waves,&c,1000,0);
     CHECK(nonzero()==162);
-    c.scope=1;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==66);
-    c.scope=2;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==64);
-    c.scope=4;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==32);
-    c.scope=7;c.pct=0;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==0);
+    c.scope=1;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==66);
+    c.scope=2;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==64);
+    c.scope=4;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==32);
+    c.scope=7;c.pct=0;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==0);
     c.pct=101;CHECK(!fx_config_valid(&c));c.pct=100;
-    c.mode=FX_STATIC;fx_render(&image,&scene,&c,1000,0);
+    c.mode=FX_STATIC;fx_render(&image,&scene,&waves,&c,1000,0);
     CHECK(nonzero()==162&&image.row[0][0][0]==255&&image.row[0][1][0]==255&&image.row[0][2][0]==255);
-    c.pct=25;
-    c.mode=FX_BREATH;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==0);
-    fx_render(&image,&scene,&c,2000,1000);CHECK(nonzero()==162);
-    c.mode=FX_CYCLE;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==162);
-    c.mode=FX_WAVE;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==162);
-    c.mode=FX_REACTIVE;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==0);
-    const struct rgb_physical_position *origin=0,*target=0;
+    CHECK(fx_chip_load(&image,0)+fx_chip_load(&image,1)+fx_chip_load(&image,2)==148410u);
+    CHECK(fx_limit_frame(&image)&&nonzero()==162&&image.row[0][0][0]==127);
+    CHECK(fx_chip_load(&image,0)+fx_chip_load(&image,1)+fx_chip_load(&image,2)<=CHROMA_LED_LOAD_LIMIT);
+    c.g=c.b=0;fx_render(&image,&scene,&waves,&c,1000,0);
+    CHECK(!fx_limit_frame(&image)&&image.row[0][2][0]==255);
+    c.g=c.b=255;c.pct=25;
+    c.mode=FX_BREATH;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==0);
+    fx_render(&image,&scene,&waves,&c,2000,1000);CHECK(nonzero()==162);
+    c.mode=FX_CYCLE;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==162);
+    c.mode=FX_WAVE;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==162);
+    c.mode=FX_REACTIVE;fx_render(&image,&scene,&waves,&c,1000,0);CHECK(nonzero()==0);
+    const struct rgb_physical_position *origin=0,*target=0,*other=0;
     unsigned int oi=0,og=0,ow=0,ti=0,tg=0,tw=0;
     for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
         for(unsigned int w=0;w<FX_SWITCHES;++w){
             const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
             if(!p->position_valid)continue;
             if(!origin&&p->trigger_valid){origin=p;oi=i;og=g;ow=w;}
+            else if(!other&&p->trigger_valid)other=p;
             if(!target&&!p->trigger_valid){target=p;ti=i;tg=g;tw=w;}
         }
-    CHECK(origin&&target);
+    CHECK(origin&&target&&other);
     scene.press[origin->s][origin->r]=1000;
-    fx_render(&image,&scene,&c,1100,0);CHECK(nonzero()==1&&pixel_on(oi,og,ow));
+    fx_render(&image,&scene,&waves,&c,1100,0);CHECK(nonzero()==1&&pixel_on(oi,og,ow));
     scene.layout[oi][og][ow].valid=2;
-    fx_render(&image,&scene,&c,1100,0);CHECK(nonzero()==0);
+    fx_render(&image,&scene,&waves,&c,1100,0);CHECK(nonzero()==0);
     scene.layout[oi][og][ow].valid=0;
-    fx_render(&image,&scene,&c,1700,0);CHECK(nonzero()==0);
-    c.mode=FX_RIPPLE;fx_render(&image,&scene,&c,1000,0);CHECK(pixel_on(oi,og,ow));
+    fx_render(&image,&scene,&waves,&c,1700,0);CHECK(nonzero()==0);
+    c.mode=FX_RIPPLE;
+    struct fx_press_event e={1000,origin->r,origin->s};
+    CHECK(fx_ripple_add(&waves,&scene,e,1000));
+    fx_render(&image,&scene,&waves,&c,1000,0);CHECK(pixel_on(oi,og,ow));
     uint32_t arrival=rgb_physical_distance(origin->x,origin->y,target->x,target->y)/3u;
     CHECK(arrival<1600u);
-    fx_render(&image,&scene,&c,1000u+arrival,0);CHECK(pixel_on(ti,tg,tw));
-    fx_render(&image,&scene,&c,2700,0);CHECK(nonzero()==0);
+    fx_render(&image,&scene,&waves,&c,1000u+arrival,0);CHECK(pixel_on(ti,tg,tw));
+    first=waves;
+    CHECK(fx_ripple_add(&waves,&scene,(struct fx_press_event){1200,other->r,other->s},1200));
+    second.count=1;second.wave[0]=waves.wave[1];
+    /* Same-key re-press creates a third independent wave; no old event overwritten. */
+    CHECK(fx_ripple_add(&waves,&scene,(struct fx_press_event){1400,origin->r,origin->s},1400));
+    CHECK(waves.count==3&&waves.wave[0].at==1000&&waves.wave[1].at==1200&&waves.wave[2].at==1400);
+    for(unsigned int x=0;x<=4095u;x+=83u)for(unsigned int y=0;y<=1318u;y+=71u){
+        uint32_t a=fx_ripple_level(&first,x,y,1500),b=fx_ripple_level(&second,x,y,1500);
+        CHECK(fx_ripple_level(&waves,x,y,1500)>=a&&fx_ripple_level(&waves,x,y,1500)>=b);
+    }
+    fx_ripple_prune(&waves,2600);CHECK(waves.count==2&&waves.wave[0].at==1200);
+    fx_ripple_prune(&waves,2800);CHECK(waves.count==1&&waves.wave[0].at==1400);
+    fx_ripple_prune(&waves,3000);CHECK(waves.count==0);
+    fx_render(&image,&scene,&waves,&c,3000,0);CHECK(nonzero()==0);
+    /* Burst overload rejects newest, preserving every admitted wave. */
+    for(unsigned int j=0;j<FX_RIPPLE_CAP;++j)
+        CHECK(fx_ripple_add(&waves,&scene,(struct fx_press_event){4000u+j,origin->r,origin->s},4200));
+    CHECK(!fx_ripple_add(&waves,&scene,(struct fx_press_event){4201,origin->r,origin->s},4201));
+    CHECK(waves.count==FX_RIPPLE_CAP&&waves.dropped==1&&waves.wave[0].at==4000);
+    fx_ripple_prune(&waves,6000);CHECK(waves.count==0);
+    CHECK(fx_ripple_add(&waves,&scene,(struct fx_press_event){UINT32_MAX-99u,origin->r,origin->s},100));
+    CHECK(fx_ripple_level(&waves,origin->x,origin->y,100)==0); /* radius 600, center dark */
+    fx_ripple_prune(&waves,1500);CHECK(waves.count==0);
     c.mode=FX_CUSTOM;scene.custom[2][0][0]=(struct fx_color){255,128,0};
     scene.custom[2][2][1]=(struct fx_color){255,255,255}; /* excluded */
-    fx_render(&image,&scene,&c,1000,0);
+    fx_render(&image,&scene,&waves,&c,1000,0);
     CHECK(nonzero()==1&&image.row[2][0][0]==0&&image.row[2][1][0]==32&&image.row[2][2][0]==64);
-    c.pct=100;fx_render(&image,&scene,&c,1000,0);
+    c.pct=100;fx_render(&image,&scene,&waves,&c,1000,0);
     CHECK(nonzero()==1&&image.row[2][0][0]==0&&image.row[2][1][0]==128&&image.row[2][2][0]==255);
     c.fps=31;CHECK(!fx_config_valid(&c));
-    puts("[RGB_FX_SELFTEST] PASS physical map, global wave direction, smooth breathing, default trigger, unbound ripple, BGR and caps");
+    puts("[RGB_RIPPLE_SELFTEST] PASS independent repeated press, 128 waves, MAX blend, individual expiry, overload and clock wrap");
+    puts("[RGB_FX_SELFTEST] PASS physical map, global wave, smooth breathing, reactive, unbound ripple, BGR and weighted load cap");
     return 0;
 }

@@ -82,6 +82,11 @@ uint8_t chroma_scale(uint8_t pwm,uint8_t percent)
 {
     return (uint8_t)(((unsigned int)pwm*percent+50u)/100u);
 }
+uint32_t chroma_static_load(uint8_t scope,uint8_t r,uint8_t g,uint8_t b,uint8_t pct)
+{
+    uint32_t count=chroma_static_count(scope)+chroma_static_count(scope&4u);
+    return count*((uint32_t)chroma_scale(r,pct)+chroma_scale(g,pct)+chroma_scale(b,pct));
+}
 bool chroma_multi_count_valid(unsigned int count)
 {
     return count==1u||count==2u||count==4u||count==8u||count==CHROMA_MULTI_MAX;

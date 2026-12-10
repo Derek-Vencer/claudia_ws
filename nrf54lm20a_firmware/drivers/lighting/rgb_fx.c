@@ -45,34 +45,80 @@ static bool trigger(const struct fx_scene *scene,unsigned int i,unsigned int g,u
     else return false;
     return *r<FX_R&&*s<FX_S&&!(*r==16u&&*s<4u);
 }
+void fx_ripple_prune(struct fx_ripple_bank *bank,uint32_t now)
+{
+    unsigned int kept=0;
+    for(unsigned int i=0;i<bank->count;++i)
+        if(now-bank->wave[i].at<FX_RIPPLE_LIFE_MS)bank->wave[kept++]=bank->wave[i];
+    bank->count=kept;
+}
+bool fx_ripple_add(struct fx_ripple_bank *bank,const struct fx_scene *scene,
+                   struct fx_press_event event,uint32_t now)
+{
+    if(now-event.at>=FX_RIPPLE_LIFE_MS)return false;
+    uint32_t sum_x=0,sum_y=0,n=0;
+    /* Resolve the origin once in the worker, not in the key scan or each frame. */
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
+        for(unsigned int w=0;w<FX_SWITCHES;++w){
+            uint8_t r,s;if(!trigger(scene,i,g,w,&r,&s)||r!=event.r||s!=event.s)continue;
+            const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
+            sum_x+=p->x;sum_y+=p->y;++n;
+        }
+    if(!n)return false;
+    if(bank->count>=FX_RIPPLE_CAP){
+        if(bank->dropped<UINT32_MAX)++bank->dropped;
+        return false; /* never evict an existing wave to admit a new one */
+    }
+    bank->wave[bank->count++]=(struct fx_ripple){event.at,(uint16_t)((sum_x+n/2u)/n),(uint16_t)((sum_y+n/2u)/n)};
+    return true;
+}
+uint32_t fx_ripple_level(const struct fx_ripple_bank *bank,unsigned int x,unsigned int y,uint32_t now)
+{
+    uint32_t level=0;
+    if(!bank)return 0;
+    for(unsigned int i=0;i<bank->count;++i){
+        const struct fx_ripple *e=&bank->wave[i];
+        uint32_t age=now-e->at;
+        if(age>=FX_RIPPLE_LIFE_MS)continue;
+        uint32_t radius=age*3u,lo=radius>350u?radius-350u:0u,hi=radius+350u;
+        uint32_t dx=x>e->x?x-e->x:e->x-x,dy=y>e->y?y-e->y:e->y-y;
+        uint32_t d2=dx*dx+dy*dy;
+        /* Cheap squared-distance rejection avoids most square roots. */
+        if(d2<lo*lo||d2>=hi*hi)continue;
+        uint32_t d=rgb_physical_distance(x,y,e->x,e->y),delta=d>radius?d-radius:radius-d;
+        if(delta>=350u)continue;
+        uint32_t v=(350u-delta)*65535u/350u;
+        if(age>1200u)v=v*(FX_RIPPLE_LIFE_MS-age)/400u;
+        if(v>level)level=v; /* MAX blend preserves old waves; no additive overflow */
+        if(level==65535u)break;
+    }
+    return level;
+}
+uint32_t fx_chip_load(const struct fx_image *image,unsigned int chip)
+{
+    uint32_t sum=0;
+    for(unsigned int row=0;row<FX_ROWS;++row)
+        for(unsigned int col=0;col<fx_row_bytes(chip);++col)sum+=image->row[chip][row][col];
+    return chip==2u?sum*2u:sum;
+}
+bool fx_limit_frame(struct fx_image *image)
+{
+    uint32_t sum=0;
+    for(unsigned int chip=0;chip<FX_CHIPS;++chip)sum+=fx_chip_load(image,chip);
+    if(sum<=CHROMA_LED_LOAD_LIMIT)return false;
+    /* Conservative aggregate PWM bound, proportional scaling with floor.
+     * This is not measured USB current or a thermal/peak-current guarantee. */
+    for(unsigned int chip=0;chip<FX_CHIPS;++chip)
+        for(unsigned int row=0;row<FX_ROWS;++row)
+            for(unsigned int col=0;col<fx_row_bytes(chip);++col)
+                image->row[chip][row][col]=(uint8_t)((uint32_t)image->row[chip][row][col]*CHROMA_LED_LOAD_LIMIT/sum);
+    return true;
+}
 void fx_render(struct fx_image *out,const struct fx_scene *scene,
-               const struct fx_config *c,uint32_t now,uint32_t elapsed)
+               const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t elapsed)
 {
     memset(out,0,sizeof(*out));if(!scene||!fx_config_valid(c))return;
     unsigned int phase=(unsigned int)((elapsed%c->period)*1536u/c->period);
-    uint32_t age_min=1600u,sum_x=0,sum_y=0,n=0;
-    uint8_t origin_r=255u,origin_s=255u;
-    if(c->mode==FX_RIPPLE){
-        /* Select the newest physical press with at least one binding.
-         * Ties use a deterministic R/S order; multiple LEDs on one key use
-         * the centroid, not whichever driver was visited first. */
-        for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
-            for(unsigned int w=0;w<FX_SWITCHES;++w){
-                uint8_t r,s;if(!trigger(scene,i,g,w,&r,&s))continue;
-                uint32_t t=scene->press[s][r],age=now-t;
-                if(t&&age<1600u&&(age<age_min||(age==age_min&&(s<origin_s||(s==origin_s&&r<origin_r))))){
-                    age_min=age;origin_r=r;origin_s=s;
-                }
-            }
-        if(origin_r!=255u)
-            for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
-                for(unsigned int w=0;w<FX_SWITCHES;++w){
-                    uint8_t r,s;if(!trigger(scene,i,g,w,&r,&s)||r!=origin_r||s!=origin_s)continue;
-                    const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
-                    sum_x+=p->x;sum_y+=p->y;++n;
-                }
-        if(n){sum_x=(sum_x+n/2u)/n;sum_y=(sum_y+n/2u)/n;}
-    }
     for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
         for(unsigned int w=0;w<FX_SWITCHES;++w){
             const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
@@ -85,16 +131,7 @@ void fx_render(struct fx_image *out,const struct fx_scene *scene,
             case FX_REACTIVE:{
                 uint8_t r,s;uint32_t t=trigger(scene,i,g,w,&r,&s)?scene->press[s][r]:0u,age=now-t;
                 level=t&&age<650u?(650u-age)*65535u/650u:0u;break;}
-            case FX_RIPPLE:{
-                level=0;
-                if(n){
-                    uint32_t d=rgb_physical_distance(sum_x,sum_y,p->x,p->y),radius=age_min*3u;
-                    uint32_t delta=d>radius?d-radius:radius-d;
-                    if(delta<350u){
-                        level=(350u-delta)*65535u/350u;
-                        if(age_min>1200u)level=level*(1600u-age_min)/400u;
-                    }
-                }break;}
+            case FX_RIPPLE:level=fx_ripple_level(bank,p->x,p->y,now);break;
             case FX_CUSTOM:v=scene->custom[i][g][w];break;
             default:break;
             }

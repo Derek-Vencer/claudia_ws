@@ -234,6 +234,11 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
     else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;
     else if(cmd==RGB_STATIC&&(len<7||!chroma_static_count(q[2])||
             chroma_static_plan(&plan,0,q[3],q[4],q[5],q[6])))rc=-EINVAL;
+    else if(cmd==RGB_STATIC&&chroma_static_load(q[2],q[3],q[4],q[5],q[6])>CHROMA_LED_LOAD_LIMIT){
+        rc=-ERANGE;
+        nrf54lm20a_usb_debug_printf("[RGB] LOAD_LIMIT requested=%u limit=%u",
+            (unsigned int)chroma_static_load(q[2],q[3],q[4],q[5],q[6]),CHROMA_LED_LOAD_LIMIT);
+    }
     else if(cmd==RGB_MULTI&&(len<7||q[2]>2||!chroma_multi_count_valid(q[3])||
             chroma_frame_plan(&plan,q[2],q[3],q[4],q[5],q[6],false)))rc=-EINVAL;
     else{

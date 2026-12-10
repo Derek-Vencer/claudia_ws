@@ -9,19 +9,32 @@
 #define FX_BYTES 18u
 #define FX_R 17u
 #define FX_S 8u
+#define FX_RIPPLE_CAP 128u
+#define FX_RIPPLE_LIFE_MS 1600u
 enum fx_mode {FX_OFF,FX_STATIC,FX_BREATH,FX_CYCLE,FX_WAVE,FX_REACTIVE,FX_RIPPLE,FX_CUSTOM};
 struct fx_color {uint8_t r,g,b;};
 struct fx_config {uint8_t mode,scope,pct,r,g,b,fps,fast;uint16_t period;};
-/* E9 overrides trigger only: 0=factory, 1=explicit, 2=disabled.\n * Legacy x/y arguments are accepted but never change physical geometry. */
+/* E9 overrides trigger only: 0=factory, 1=explicit, 2=disabled.
+ * Legacy x/y arguments are accepted but never change physical geometry. */
 struct fx_binding {uint8_t r,s,x,y,valid;};
 struct fx_scene {
     struct fx_color custom[FX_CHIPS][FX_GROUPS][FX_SWITCHES];
     struct fx_binding layout[FX_CHIPS][FX_GROUPS][FX_SWITCHES];
     uint32_t press[FX_S][FX_R];
 };
+/* Each rising edge is independent, including repeat presses of one key. */
+struct fx_press_event {uint32_t at;uint8_t r,s;};
+struct fx_ripple {uint32_t at;uint16_t x,y;};
+struct fx_ripple_bank {struct fx_ripple wave[FX_RIPPLE_CAP];unsigned int count;uint32_t dropped;};
 struct fx_image {uint8_t row[FX_CHIPS][FX_ROWS][FX_BYTES];};
 bool fx_config_valid(const struct fx_config *c);
 unsigned int fx_row_bytes(unsigned int chip);
+void fx_ripple_prune(struct fx_ripple_bank *bank,uint32_t now);
+bool fx_ripple_add(struct fx_ripple_bank *bank,const struct fx_scene *scene,
+                   struct fx_press_event event,uint32_t now);
+uint32_t fx_ripple_level(const struct fx_ripple_bank *bank,unsigned int x,unsigned int y,uint32_t now);
+uint32_t fx_chip_load(const struct fx_image *image,unsigned int chip);
+bool fx_limit_frame(struct fx_image *image);
 void fx_render(struct fx_image *out,const struct fx_scene *scene,
-               const struct fx_config *c,uint32_t now,uint32_t elapsed);
+               const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t elapsed);
 #endif
