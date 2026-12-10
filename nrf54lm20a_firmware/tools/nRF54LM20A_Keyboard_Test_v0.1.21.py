@@ -780,7 +780,10 @@ class DemoTransport:
                 cfg=(a[0],*struct.unpack('<HBHH',bytes(a[1:8])))
                 power_args(*cfg,a[-1])
                 if self.dfu_state or not self.dfu_confirmed:rc=-16
-                else:self.power_cfg=cfg;self.power_saved=bool(a[-1])
+                else:
+                    if cfg[1:]!=self.power_cfg[1:]:self.power_saved=False
+                    self.power_cfg=cfg
+                    if a[-1]:self.power_saved=True
             except (ValueError,struct.error):rc=-22
         reverse,timeout,pct,down,up=self.power_cfg
         active=self.fx_active();effective=self.fx_cfg[2]*256 if active else 0
@@ -1233,11 +1236,11 @@ class Client:
             raise ProtocolError('FX configuration acknowledgement mismatch.')
         # Async worker; status is polled, not described as optical verification.
         return d
-    def fx_power(self,args=None):
+    def fx_power(self,args=None,refresh=False):
         if not self.power_supported:raise ProtocolError('RGB standby requires v0.2.5.26 or newer.')
         cmd=0xEA if args is None else 0xEB
         d=power_decode(self.rpc(cmd,() if args is None else args),cmd)
-        self.emit('fx_power',d)
+        d['reload']=refresh and not d['rc'];self.emit('fx_power',d)
         if d['rc']:raise ProtocolError(f'RGB power request refused rc={d["rc"]}; release keys and check storage.')
         return d
     def fx_pixel(self,pixel,color):return self.fx_cmd(0xE8,fx_pixel_args(pixel,color))
@@ -1420,7 +1423,7 @@ class Worker(threading.Thread):
                     self.client.rgb_cmd(0xE0)
                     if self.client.fx_supported:self.client.fx_cmd(0xE7,check=False)
                     if self.client.power_supported:self.client.fx_power()
-                elif task=='fx_power':self.client.fx_power(*args)
+                elif task=='fx_power':self.client.fx_power(*args,refresh=not args)
                 elif task=='fx_set':self.client.fx_set(*args)
                 elif task=='fx_pixel':self.client.fx_pixel(*args)
                 elif task=='fx_bind':self.client.fx_bind(*args)
@@ -2265,12 +2268,12 @@ class RGBPage:
             self.app.job('fx_power',power_args(int(self.wave_dir.get()=='Right to Left'),*values,save))
         except ValueError as e:messagebox.showerror('RGB power',str(e),parent=self.win)
     def show_power(self,d):
-        initial=self.power_last is None;self.power_last=d
+        initial=self.power_last is None or d.get('reload',False);self.power_last=d
         if initial:
             self.wave_dir.set(('Left to Right','Right to Left')[d['reverse']])
             for var,key in ((self.standby_timeout,'timeout'),(self.standby_pct,'pct'),(self.fade_down,'down'),(self.fade_up,'up')):var.set(str(d[key]))
         self.power_text.set(f'{("Normal","Fading down","Standby","Waking")[d["state"]]} | Effective {d["effective"]:.1f}% before load limit | {d["timeout"]} s / {d["pct"]}% standby | {("RAM only","Saved")[d["saved"]]} | direction {("L -> R","R -> L")[d["reverse"]]}')
-        self.fx_stats.set(f'Actual render FPS {d["fps"]:.2f} | Avg {d["avg"]:.1f} ms | Max {d["maximum"]} ms | {400 if d["fast"] else 100} kHz | Load limited {d["limited"]}')
+        self.fx_stats.set(f'Actual render FPS {d["fps"]:.2f} | Avg {d["avg"]:.1f} ms | Max {d["maximum"]} ms | {400 if d["fast"] else 100} kHz | {("Normal","Fade down","Standby","Wake")[d["state"]]} {d["effective"]:.1f}% | Load limited {d["limited"]}')
         self.sync()
     def fx_key_changed(self,event=None):
         pos=SOCD_LABEL_POS[self.fx_key.get()];tile=BY_POS[pos];self.fx_x.set(str(round(tile.x+tile.w/2)));self.fx_y.set(str(round(tile.y+tile.h/2)))

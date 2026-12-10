@@ -277,7 +277,7 @@ int km_nv_dfu_write(const uint8_t *data,size_t n)
 /* Independent record; keymap factory epoch invalidates previous RGB settings. */
 int km_nv_rgb_read(uint8_t data[7])
 {
-    uint8_t record[12];
+    _Alignas(16) uint8_t record[12];
     if(!store.ready||store.blocked)return -EIO;
     ssize_t n=zms_get_data_length(&fs,RGB_SETTINGS_ID);
     if(n!=(ssize_t)sizeof(record))return n<0?(int)n:-EINVAL;
@@ -287,7 +287,7 @@ int km_nv_rgb_read(uint8_t data[7])
 }
 int km_nv_rgb_write(const uint8_t data[7])
 {
-    uint8_t record[12],check[7];
+    _Alignas(16) uint8_t record[12];uint8_t check[7];
     if(!km_nv_mt_ready()||dfu_usb_locked())return -EBUSY;
     record[0]=1;sys_put_le32(max_epoch,record+1);memcpy(record+5,data,7);
     ssize_t n=zms_write(&fs,RGB_SETTINGS_ID,record,sizeof(record));
