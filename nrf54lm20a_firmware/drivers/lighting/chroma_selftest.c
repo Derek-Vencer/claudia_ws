@@ -36,6 +36,7 @@ static bool check_frame(struct sim *s,unsigned int chip,unsigned int count,uint8
 }
 int main(void)
 {
+    CHECK(CHROMA_GCC_LAB==8u&&CHROMA_STATIC_MAX_PERCENT==100u);
     uint8_t pg,reg,addr;
     CHECK(!chroma_pwm_location(12,1,1,&pg,&reg)&&pg==0&&reg==1);
     CHECK(!chroma_pwm_location(12,12,14,&pg,&reg)&&pg==0&&reg==0xfb);
@@ -56,7 +57,7 @@ int main(void)
     for(unsigned int n=6;n<=12;n+=6)for(unsigned int sw=1;sw<=n;++sw)for(unsigned int g=1;g<=6;++g){
         s.sdb=false;CHECK(!simulate(&reset,&s));s.sdb=true;
         CHECK(!chroma_pixel_plan(&p,n,sw,g,17,42,81)&&!simulate(&p,&s)&&s.updates==1);
-        CHECK(s.regs[1][0x60]==(n==6?0xb3:3)&&s.regs[1][0x61]==4);
+        CHECK(s.regs[1][0x60]==(n==6?0xb3:3)&&s.regs[1][0x61]==8u&&s.latched[1][0x61]==8u);
         const uint8_t bgr[]={81,42,17};
         for(unsigned int cs=1;cs<=18;++cs)for(unsigned int c=1;c<=n;++c){
             uint8_t v=(c==sw&&(cs-1)/3==g-1)?bgr[(cs-1)%3]:0;
@@ -82,6 +83,7 @@ int main(void)
             CHECK(!chroma_static_enable_plan(&p,chip)&&!simulate(&p,&s)&&!s.updates);
             CHECK(!chroma_update_plan(&p,chip)&&!simulate(&p,&s)&&s.updates==1);
             CHECK(!chroma_frame_plan(&p,chip,full,r,g,b,true)&&!simulate(&p,&s)&&check_frame(&s,chip,full,r,g,b));
+            CHECK(s.regs[1][0x61]==8u&&s.latched[1][0x61]==8u);
             /* An unexpected register value after Update must fail readback. */
             s.regs[0][1]^=1;CHECK(simulate(&p,&s)<0);s.regs[0][1]^=1;
         }
@@ -92,6 +94,7 @@ int main(void)
             CHECK(!chroma_static_enable_plan(&p,chip)&&!simulate(&p,&s));
             CHECK(!chroma_update_plan(&p,chip)&&!simulate(&p,&s));
             CHECK(!chroma_frame_plan(&p,chip,count,r,g,b,true)&&!simulate(&p,&s)&&check_frame(&s,chip,count,r,g,b));
+            CHECK(s.regs[1][0x61]==8u&&s.latched[1][0x61]==8u);
         }
     }
     CHECK(!chroma_multi_count_valid(0)&&!chroma_multi_count_valid(3)&&!chroma_multi_count_valid(17));
@@ -100,6 +103,7 @@ int main(void)
     CHECK(chroma_static_plan(&p,0,0,0,0,10)<0&&!p.count);
     CHECK(chroma_static_plan(&p,0,255,0,0,0)<0&&!p.count);
     CHECK(chroma_frame_plan(&p,2,33,255,0,0,false)<0&&!p.count);
+    puts("[RGB_BOOST_SELFTEST] PASS: GCC 8 written and latched in pixel, static and multi register model; PWM cap 100%");
     puts("[RGB_SELFTEST] PASS: legacy pixel, BGR, mapping and address ambiguity");
     puts("[RGB_STATIC_FIX_SELFTEST] PASS: 162 positions, sparse frame, SSD before Update, post-Update readback, 1/2/4/8/16 pixels, caps");
     return 0;

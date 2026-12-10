@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
-#define CHROMA_GCC_LAB 4u
+#define CHROMA_GCC_LAB 8u
 #define CHROMA_MAX_OPS 496u
 #define CHROMA_STATIC_MAX_PERCENT 100u
 #define CHROMA_STATIC_SCOPE_ALL 7u

@@ -89,3 +89,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Static RGB v0.2.5.20](docs/RGB_LIGHTING_V02520.md)
 
 - [Static RGB Fix v0.2.5.20.1 (signed 0.2.5.21)](docs/RGB_STATIC_FIX_V02520_1.md)
+
+- [RGB Brightness Boost 2X v0.2.5.24](docs/RGB_BOOST_V02524.md) (bench; GCC 8, Test App v0.1.19).

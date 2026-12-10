@@ -218,7 +218,7 @@ static void worker(void *a,void *b,void *c)
             k_spin_unlock(&guard,k);
             if(first){
                 nrf54lm20a_usb_debug_printf("[RGB_MAP] id=%s positions=162 defaults=110",rgb_physical_map_id());
-                nrf54lm20a_usb_debug_printf("[RGB_FX] READY clock=%u fps=%u frame_ms=%u",fast?400u:100u,cfg.fps,(unsigned int)duration);
+                nrf54lm20a_usb_debug_printf("[RGB_FX] READY clock=%u fps=%u frame_ms=%u GCC=%u",fast?400u:100u,cfg.fps,(unsigned int)duration,CHROMA_GCC_LAB);
             }
             first=false;
             if(duration<interval)k_sem_take(&wake,K_MSEC(interval-duration));
