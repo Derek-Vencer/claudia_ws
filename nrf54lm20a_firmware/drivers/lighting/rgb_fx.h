@@ -1,0 +1,26 @@
+#ifndef CLAUDIA_RGB_FX_H
+#define CLAUDIA_RGB_FX_H
+#include <stdbool.h>
+#include <stdint.h>
+#define FX_CHIPS 3u
+#define FX_GROUPS 6u
+#define FX_SWITCHES 12u
+#define FX_ROWS 18u
+#define FX_BYTES 18u
+#define FX_R 17u
+#define FX_S 8u
+enum fx_mode {FX_OFF,FX_STATIC,FX_BREATH,FX_CYCLE,FX_WAVE,FX_REACTIVE,FX_RIPPLE,FX_CUSTOM};
+struct fx_color {uint8_t r,g,b;};
+struct fx_config {uint8_t mode,scope,pct,r,g,b,fps,fast;uint16_t period;};
+struct fx_binding {uint8_t r,s,x,y,valid;};
+struct fx_scene {
+    struct fx_color custom[FX_CHIPS][FX_GROUPS][FX_SWITCHES];
+    struct fx_binding layout[FX_CHIPS][FX_GROUPS][FX_SWITCHES];
+    uint32_t press[FX_S][FX_R];
+};
+struct fx_image {uint8_t row[FX_CHIPS][FX_ROWS][FX_BYTES];};
+bool fx_config_valid(const struct fx_config *c);
+unsigned int fx_row_bytes(unsigned int chip);
+void fx_render(struct fx_image *out,const struct fx_scene *scene,
+               const struct fx_config *c,uint32_t now,uint32_t elapsed);
+#endif

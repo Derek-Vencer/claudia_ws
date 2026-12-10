@@ -1,4 +1,5 @@
 #include "rgb_lab.h"
+#include "rgb_fx_lab.h"
 #include "chroma.h"
 #include "debug_hid.h"
 #include <errno.h>
@@ -36,6 +37,7 @@ static int power(bool on)
 }
 void rgb_lab_off(void)
 {
+    if(!rgb_fx_quiet()){rgb_fx_stop();last_rc=0;return;}
     if(!configured)return;
     bool was_active=!dark||busy_state()||state==LIT;
     int rc=dark?0:power(false);
@@ -43,7 +45,7 @@ void rgb_lab_off(void)
     static_mode=multi_mode=false;scope=brightness=multi_count=0;
     if(was_active)nrf54lm20a_usb_debug_printf("[RGB] OFF rc=%d",rc);
 }
-bool rgb_lab_quiet(void){return dark&&!busy_state()&&state!=LIT;}
+bool rgb_lab_quiet(void){return rgb_fx_quiet()&&dark&&!busy_state()&&state!=LIT;}
 static void fail(int rc)
 {
     if(configured&&!dark){
@@ -117,6 +119,7 @@ void rgb_lab_service(bool link,bool idle,bool locked)
 {
     link_up=link;
     if(!ready)return;
+    if(!rgb_fx_quiet()){if(!link||locked)rgb_fx_stop();return;}
     if(!link||locked){
         if(!rgb_lab_quiet())rgb_lab_off();
         return;
@@ -206,7 +209,11 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
         out[8]=chip;out[9]=multi_count;out[10]=0;out[15]=2;
         sys_put_le16(multi_count,out+28);
     }
-    out[30]=CHROMA_STATIC_MAX_PERCENT;out[31]=1; /* Multi diagnostic capability. */
+    if(!rgb_fx_quiet()){
+        bool running=rgb_fx_running();out[4]=running?LIT:PROGRAMMING;
+        out[5]=(ready?1u:0u)|(running?8u:4u);out[15]=3;
+    }
+    out[30]=CHROMA_STATIC_MAX_PERCENT;out[31]=1; /* legacy capability unchanged */
     sys_put_le32((uint32_t)rc,out+16);sys_put_le32((uint32_t)last_rc,out+20);
     if(state==LIT){
         int64_t remaining=deadline-k_uptime_get();
@@ -215,13 +222,15 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
 }
 int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locked)
 {
-    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_MULTI)return -EINVAL;
+    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_FX_BIND)return -EINVAL;
+    if(q[1]>=RGB_FX_SET)return rgb_fx_api(q,len,out,ready&&link_up&&!locked,
+        idle&&rgb_lab_quiet());
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){
         if(!configured)rc=-ENODEV;else {rgb_lab_off();rc=last_rc;}
     }else if(!ready)rc=-ENODEV;
-    else if(!link_up||!idle||locked||busy_state())rc=-EBUSY;
+    else if(!link_up||!idle||locked||busy_state()||!rgb_fx_quiet())rc=-EBUSY;
     else if(cmd==RGB_PIXEL&&(len<8||q[2]>2||chroma_pixel_plan(&plan,q[2]==2?6:12,q[3],q[4],q[5],q[6],q[7])))rc=-EINVAL;
     else if(cmd==RGB_STATIC&&(len<7||!chroma_static_count(q[2])||
             chroma_static_plan(&plan,0,q[3],q[4],q[5],q[6])))rc=-EINVAL;

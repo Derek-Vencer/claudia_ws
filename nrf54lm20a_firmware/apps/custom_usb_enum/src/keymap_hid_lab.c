@@ -209,6 +209,9 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 #endif
     int rc=nrf54lm20a_debounce_update(&debounce,f,now_us);
     if(rc<0){km_lab_fault(rc);return;}
+#if NRF54LM20A_RGB_LAB
+    rgb_fx_keys(debounce.stable.s);
+#endif
 #if NRF54LM20A_KEYMAP_STORAGE
     if(!rc&&!modtap.pending)return;
 #else
@@ -378,7 +381,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);
 #if NRF54LM20A_RGB_LAB
-        if(q[1]>=RGB_INFO&&q[1]<=RGB_MULTI)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
+        if(q[1]>=RGB_INFO&&q[1]<=RGB_FX_BIND)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
 #endif
         if(dfu_usb_locked()){
             switch(q[1]){

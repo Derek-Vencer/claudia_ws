@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "rgb_fx_lab.h"
 #define RGB_INFO 0xe0u
 #define RGB_PROBE 0xe1u
 #define RGB_PIXEL 0xe2u
