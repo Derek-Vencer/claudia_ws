@@ -85,6 +85,7 @@ bool km_lab_dfu_idle(void)
 void km_lab_storage_service(bool link_idle)
 {
     if(factory_pending){
+        if(failed){factory_pending=false;return;}
         /* Release reports drain first. The physical chord may remain held:
          * this dedicated path is not the ordinary all-keys-up write gate. */
         if(!factory_allowed()){factory_pending=false;km_lab_reset();return;}

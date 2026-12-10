@@ -240,10 +240,10 @@ static int dfu_pause_api(const uint8_t *q,size_t len,uint8_t out[32],bool locked
 {
     uint8_t op=len>=3u?q[2]:255u;int rc=0;
     if(op>2u)rc=-EINVAL;
-    else if(op&&(!ready||!link_up||locked))rc=-EBUSY;
+    else if(op&&(!link_up||locked))rc=-EBUSY; /* allow recovery DFU when RGB hardware is unavailable but dark */
     else if(op==1u){
         if(!dfu_paused){
-            dfu_resume_pending=boot_pending||!rgb_fx_quiet();
+            dfu_resume_pending=boot_pending||rgb_fx_resumable();
             dfu_paused=true;boot_pending=false;
         }
         rgb_lab_off();

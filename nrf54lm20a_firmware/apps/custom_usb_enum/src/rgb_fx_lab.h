@@ -19,6 +19,7 @@ void rgb_fx_load_settings(void);
 bool rgb_fx_boot(void);
 bool rgb_fx_quiet(void);
 bool rgb_fx_running(void);
+bool rgb_fx_resumable(void);
 void rgb_fx_stop(void);
 void rgb_fx_keys(const uint32_t stable[8]);
 int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],

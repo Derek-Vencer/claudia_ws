@@ -125,6 +125,12 @@ bool rgb_fx_quiet(void)
 {
     k_spinlock_key_t k=k_spin_lock(&guard);bool q=state==FX_IDLE;k_spin_unlock(&guard,k);return q;
 }
+bool rgb_fx_resumable(void)
+{
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    bool q=state==FX_STARTING||state==FX_RUNNING;
+    k_spin_unlock(&guard,k);return q;
+}
 bool rgb_fx_running(void)
 {
     k_spinlock_key_t k=k_spin_lock(&guard);bool q=state==FX_RUNNING;k_spin_unlock(&guard,k);return q;
@@ -308,8 +314,8 @@ static void worker(void *a,void *b,void *c)
         k_sem_take(&wake,K_FOREVER);
         k_spinlock_key_t k=k_spin_lock(&guard);
         bool active=state==FX_STARTING||state==FX_STOPPING;
-        bool fast=config.fast!=0,notice=active&&factory_notice;
-        if(active)factory_notice=false;
+        bool fast=config.fast!=0,notice=state==FX_STARTING&&!atomic_get(&cancelled)&&factory_notice;
+        if(notice)factory_notice=false;
         k_spin_unlock(&guard,k);
         if(!active)continue;
         int rc=atomic_get(&cancelled)?-ECANCELED:start_hw(fast);
