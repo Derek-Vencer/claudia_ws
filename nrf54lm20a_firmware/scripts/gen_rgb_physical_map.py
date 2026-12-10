@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate private PCB-derived mapping; generate C table outside the repo."""
+"""Validate tracked PCB-derived mapping and generate C table."""
 import argparse
 import hashlib
 import json
@@ -68,7 +68,7 @@ def fixture():
     return rows,"host-fixture"
 
 def write(rows,identity,out):
-    lines=["/* Generated; do not edit or commit. */",f'#define RGB_PHYSICAL_MAP_ID "{identity[:16]}"',
+    lines=["/* Generated from JSON; do not hand-edit. */",f'#define RGB_PHYSICAL_MAP_ID "{identity[:16]}"',
            "const struct rgb_physical_position rgb_physical_map[FX_CHIPS][FX_GROUPS][FX_SWITCHES] = {"]
     for c,g,w,x,y,r,s,t in rows:
         lines.append(f"    [{c}][{g-1}][{w-1}] = {{{x},{y},{r},{s},1,{t}}},")
@@ -78,7 +78,7 @@ def write(rows,identity,out):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source",help="private JSON path, or --fixture for host tests")
+    parser.add_argument("source",help="reviewed JSON path, or --fixture for host tests")
     parser.add_argument("output",type=Path)
     # --fixture is deliberately parsed as an option rather than a filename.
     parser.add_argument("--fixture",action="store_true")

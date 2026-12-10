@@ -13,9 +13,6 @@ fx_test() {
 }
 python3 "$root/scripts/gen_rgb_physical_map.py" --fixture - "$tmp/rgb_physical_map_data.h"
 fx_test
-if [[ -n "${NRF54LM20A_RGB_PHYSICAL_MAP_JSON:-}" ]]; then
-  python3 "$root/scripts/gen_rgb_physical_map.py" "$NRF54LM20A_RGB_PHYSICAL_MAP_JSON" "$tmp/rgb_physical_map_data.h"
-  fx_test
-else
-  echo "[RGB_MAP] Private-map host test skipped; set NRF54LM20A_RGB_PHYSICAL_MAP_JSON"
-fi
+python3 "$root/scripts/gen_rgb_physical_map.py" "$root/data/rgb/Claudia_T1_RGB_Physical_Map_v1.0.json" "$tmp/rgb_physical_map_data.h"
+cmp "$tmp/rgb_physical_map_data.h" "$root/data/rgb/rgb_physical_map_data.h"
+fx_test

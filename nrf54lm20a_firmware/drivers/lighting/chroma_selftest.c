@@ -70,10 +70,10 @@ int main(void)
     CHECK(chroma_static_count(7)==162&&!chroma_static_count(0)&&!chroma_static_count(8));
     CHECK(!chroma_static_populated(2,2,3)&&!chroma_static_populated(2,4,3));
     CHECK(!chroma_static_populated(3,1,1)&&!chroma_static_populated(2,7,1));
-    CHECK(chroma_scale(255,10)==26&&chroma_scale(255,25)==64);
+    CHECK(chroma_scale(255,10)==26&&chroma_scale(255,25)==64&&chroma_scale(255,100)==255);
     for(unsigned int chip=0;chip<3;++chip){
         unsigned int full=chroma_static_count((uint8_t)(1u<<chip));
-        for(unsigned int percent=1;percent<=25;++percent){
+        for(unsigned int percent=1;percent<=CHROMA_STATIC_MAX_PERCENT;++percent){
             s.sdb=false;CHECK(!simulate(&reset,&s));s.sdb=true;
             uint8_t r=chroma_scale(255,(uint8_t)percent),g=chroma_scale(128,(uint8_t)percent),b=chroma_scale(64,(uint8_t)percent);
             CHECK(!chroma_static_plan(&p,chip,255,128,64,(uint8_t)percent)&&!simulate(&p,&s)&&!s.updates);
@@ -95,7 +95,7 @@ int main(void)
         }
     }
     CHECK(!chroma_multi_count_valid(0)&&!chroma_multi_count_valid(3)&&!chroma_multi_count_valid(17));
-    CHECK(chroma_static_plan(&p,0,255,255,255,26)<0&&!p.count);
+    CHECK(chroma_static_plan(&p,0,255,255,255,101)<0&&!p.count);
     CHECK(chroma_static_plan(&p,3,255,255,255,10)<0&&!p.count);
     CHECK(chroma_static_plan(&p,0,0,0,0,10)<0&&!p.count);
     CHECK(chroma_static_plan(&p,0,255,0,0,0)<0&&!p.count);

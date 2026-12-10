@@ -1,7 +1,6 @@
 #include "rgb_physical_map.h"
 #include "chroma.h"
-/* Generated in the local build directory from the reviewed private JSON.
- * No customer hardware geometry or keymap is checked into this public repo. */
+/* Generated in the build directory from the tracked, reviewed RGB JSON. */
 #include "rgb_physical_map_data.h"
 const char *rgb_physical_map_id(void){return RGB_PHYSICAL_MAP_ID;}
 bool rgb_physical_map_valid(void)

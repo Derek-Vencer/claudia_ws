@@ -15,7 +15,7 @@ static unsigned int nonzero(void)
         for(unsigned int k=0;k<3u;++k){
             uint8_t v=image.row[i][g*3u+k][col];
             if(v)on=true;
-            if(v>64u||(!chroma_static_populated(i,w+1u,g+1u)&&v))return 9999u;
+            if(!chroma_static_populated(i,w+1u,g+1u)&&v)return 9999u;
         }
         if(on)++count;
     }
@@ -41,7 +41,10 @@ int main(void)
     c.scope=2;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==64);
     c.scope=4;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==32);
     c.scope=7;c.pct=0;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==0);
-    c.pct=26;CHECK(!fx_config_valid(&c));c.pct=25;
+    c.pct=101;CHECK(!fx_config_valid(&c));c.pct=100;
+    c.mode=FX_STATIC;fx_render(&image,&scene,&c,1000,0);
+    CHECK(nonzero()==162&&image.row[0][0][0]==255&&image.row[0][1][0]==255&&image.row[0][2][0]==255);
+    c.pct=25;
     c.mode=FX_BREATH;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==0);
     fx_render(&image,&scene,&c,2000,1000);CHECK(nonzero()==162);
     c.mode=FX_CYCLE;fx_render(&image,&scene,&c,1000,0);CHECK(nonzero()==162);
@@ -72,6 +75,8 @@ int main(void)
     scene.custom[2][2][1]=(struct fx_color){255,255,255}; /* excluded */
     fx_render(&image,&scene,&c,1000,0);
     CHECK(nonzero()==1&&image.row[2][0][0]==0&&image.row[2][1][0]==32&&image.row[2][2][0]==64);
+    c.pct=100;fx_render(&image,&scene,&c,1000,0);
+    CHECK(nonzero()==1&&image.row[2][0][0]==0&&image.row[2][1][0]==128&&image.row[2][2][0]==255);
     c.fps=31;CHECK(!fx_config_valid(&c));
     puts("[RGB_FX_SELFTEST] PASS physical map, global wave direction, smooth breathing, default trigger, unbound ripple, BGR and caps");
     return 0;

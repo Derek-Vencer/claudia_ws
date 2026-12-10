@@ -12,7 +12,7 @@ unsigned int fx_row_bytes(unsigned int chip){return chip==2u?9u:18u;}
 static uint8_t pwm(uint8_t v,unsigned int pct,uint32_t level)
 {
     /* One rounded conversion instead of rounding to an intermediate 8-bit
-     * level. Maximum product 255*25*65535 fits uint32_t. */
+     * level. Maximum product 255*100*65535 plus rounding fits uint32_t. */
     return (uint8_t)(((uint32_t)v*pct*level+3276750u)/6553500u);
 }
 static uint32_t breathing(uint32_t elapsed,unsigned int period)
