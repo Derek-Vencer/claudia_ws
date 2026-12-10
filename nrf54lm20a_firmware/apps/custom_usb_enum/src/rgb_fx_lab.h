@@ -7,6 +7,10 @@
 #define RGB_FX_INFO 0xe7u
 #define RGB_FX_PIXEL 0xe8u
 #define RGB_FX_BIND 0xe9u
+#define RGB_FX_POWER_GET 0xeau
+#define RGB_FX_POWER_SET 0xebu
+void rgb_fx_load_settings(void);
+bool rgb_fx_boot(void);
 bool rgb_fx_quiet(void);
 bool rgb_fx_running(void);
 void rgb_fx_stop(void);

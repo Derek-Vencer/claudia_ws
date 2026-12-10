@@ -9,15 +9,39 @@ bool fx_config_valid(const struct fx_config *c)
         c->fps>=1u&&c->fps<=30u&&c->fast<=1u&&c->period>=250u&&c->period<=10000u;
 }
 unsigned int fx_row_bytes(unsigned int chip){return chip==2u?9u:18u;}
-static uint8_t pwm(uint8_t v,unsigned int pct,uint32_t level)
+bool fx_power_valid(const struct fx_power_config *p)
 {
-    /* One rounded conversion instead of rounding to an intermediate 8-bit
-     * level. Maximum product 255*100*65535 plus rounding fits uint32_t. */
-    return (uint8_t)(((uint32_t)v*pct*level+3276750u)/6553500u);
+    return p&&p->timeout<=3600u&&p->standby_pct<=100u&&
+        p->down_ms>=100u&&p->down_ms<=5000u&&p->up_ms>=100u&&p->up_ms<=5000u;
 }
-static uint32_t breathing(uint32_t elapsed,unsigned int period)
+uint16_t fx_fade_value(const struct fx_fade *f,uint32_t now)
 {
-    uint32_t u=(elapsed%period)*2048u/period;
+    uint32_t age=now-f->at;
+    if(!f->duration||age>=f->duration)return f->to;
+    uint32_t u=age*1024u/f->duration;
+    uint32_t q=(u*u*(3072u-2u*u)+524288u)>>20;
+    return (uint16_t)(((uint32_t)f->from*(1024u-q)+(uint32_t)f->to*q+512u)/1024u);
+}
+void fx_fade_target(struct fx_fade *f,uint16_t target,uint16_t duration,uint32_t now)
+{
+    if(f->to==target)return;
+    uint16_t from=fx_fade_value(f,now);
+    *f=(struct fx_fade){from,target,now,duration};
+}
+uint32_t fx_phase_step(uint32_t phase,uint32_t delta,unsigned int period,bool reverse)
+{
+    if(!period)return phase;
+    uint32_t step=(uint32_t)(((uint64_t)(delta%period)<<32)/period);
+    return reverse?phase-step:phase+step;
+}
+static uint8_t pwm(uint8_t v,unsigned int pct_q8,uint32_t level)
+{
+    /* Q8 percent plus Q16 effect level, round only at final 8-bit output. */
+    return (uint8_t)(((uint64_t)v*pct_q8*level+UINT64_C(838848000))/UINT64_C(1677696000));
+}
+static uint32_t breathing(uint32_t phase)
+{
+    uint32_t u=phase>>21;
     if(u>1024u)u=2048u-u;
     /* Q10 smoothstep over a triangular time phase; zero slope at endpoints. */
     uint32_t q=(u*u*(3072u-2u*u)+524288u)>>20;
@@ -34,6 +58,17 @@ static struct fx_color hue(unsigned int h)
     case 4:return (struct fx_color){f,0,255};
     default:return (struct fx_color){255,0,(uint8_t)(255u-f)};
     }
+}
+/* A constant-sum RGB crossfade avoids limiter entry/exit during Color Cycle.
+ * Each primary remains full scale; intermediate mixes share 255 PWM units. */
+static struct fx_color cycle_color(uint32_t phase)
+{
+    uint64_t t=(uint64_t)phase*3u;
+    unsigned int part=(unsigned int)(t>>32);
+    uint8_t f=(uint8_t)((((uint32_t)t>>16)*255u+32767u)/65535u);
+    if(part==0u)return (struct fx_color){(uint8_t)(255u-f),f,0};
+    if(part==1u)return (struct fx_color){0,(uint8_t)(255u-f),f};
+    return (struct fx_color){f,0,(uint8_t)(255u-f)};
 }
 static bool trigger(const struct fx_scene *scene,unsigned int i,unsigned int g,unsigned int w,uint8_t *r,uint8_t *s)
 {
@@ -114,19 +149,20 @@ bool fx_limit_frame(struct fx_image *image)
                 image->row[chip][row][col]=(uint8_t)((uint32_t)image->row[chip][row][col]*CHROMA_LED_LOAD_LIMIT/sum);
     return true;
 }
-void fx_render(struct fx_image *out,const struct fx_scene *scene,
-               const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t elapsed)
+void fx_render_phase(struct fx_image *out,const struct fx_scene *scene,
+               const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t phase_q32,uint16_t pct_q8)
 {
     memset(out,0,sizeof(*out));if(!scene||!fx_config_valid(c))return;
-    unsigned int phase=(unsigned int)((elapsed%c->period)*1536u/c->period);
+    if(pct_q8>FX_PCT_Q8_MAX)pct_q8=FX_PCT_Q8_MAX;
+    unsigned int phase=(unsigned int)(((uint64_t)phase_q32*1536u)>>32);
     for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
         for(unsigned int w=0;w<FX_SWITCHES;++w){
             const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
             if(!chroma_static_populated(i,w+1u,g+1u)||!p->position_valid||!(c->scope&(1u<<i)))continue;
             struct fx_color v={c->r,c->g,c->b};uint32_t level=65535u;
             switch(c->mode){
-            case FX_BREATH:level=breathing(elapsed,c->period);break;
-            case FX_CYCLE:v=hue(phase);break;
+            case FX_BREATH:level=breathing(phase_q32);break;
+            case FX_CYCLE:v=cycle_color(phase_q32);break;
             case FX_WAVE:v=hue(rgb_wave_hue(p->x,phase));break;
             case FX_REACTIVE:{
                 uint8_t r,s;uint32_t t=trigger(scene,i,g,w,&r,&s)?scene->press[s][r]:0u,age=now-t;
@@ -138,6 +174,13 @@ void fx_render(struct fx_image *out,const struct fx_scene *scene,
             uint8_t bgr[3]={v.b,v.g,v.r};
             unsigned int col=3u*(w/2u)+(w%2u);
             for(unsigned int k=0;k<3u;++k)
-                out->row[i][3u*g+k][col]=pwm(bgr[k],c->pct,level);
+                out->row[i][3u*g+k][col]=pwm(bgr[k],pct_q8,level);
         }
+}
+
+void fx_render(struct fx_image *out,const struct fx_scene *scene,
+               const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t elapsed)
+{
+    uint32_t phase=c&&c->period?fx_phase_step(0,elapsed,c->period,false):0;
+    fx_render_phase(out,scene,bank,c,now,phase,c?(uint16_t)(c->pct*256u):0);
 }

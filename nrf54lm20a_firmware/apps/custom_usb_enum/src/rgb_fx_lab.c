@@ -5,6 +5,7 @@
 #include "rgb_physical_map.h"
 #include "chroma.h"
 #include "debug_hid.h"
+#include "keymap_nv.h"
 #include <errno.h>
 #include <string.h>
 #include <zephyr/device.h>
@@ -40,6 +41,44 @@ static unsigned int pending_count;
 static uint32_t pending_dropped,ripple_generation;
 static struct fx_ripple_bank ripples;
 static bool clock_fast;
+static struct fx_power_config power={60,1000,300,15};
+static bool reverse_wave,stats_limited;
+static uint32_t last_activity;
+static uint16_t effective_q8,avg_fps100,avg_ms10,max_ms;
+static uint8_t power_state,actual_fast;
+static bool settings_saved;
+static void decode_power(struct fx_power_config *p,const uint8_t d[7])
+{
+    p->timeout=sys_get_le16(d);p->standby_pct=d[2];
+    p->down_ms=sys_get_le16(d+3);p->up_ms=sys_get_le16(d+5);
+}
+void rgb_fx_load_settings(void)
+{
+    uint8_t d[7];struct fx_power_config p={60,1000,300,15};
+    bool saved=!km_nv_rgb_read(d);
+    if(saved){decode_power(&p,d);if(!fx_power_valid(&p)){p=(struct fx_power_config){60,1000,300,15};saved=false;}}
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    power=p;settings_saved=saved;reverse_wave=false;
+    k_spin_unlock(&guard,k);
+}
+static void start_session(const struct fx_config *next,uint32_t now)
+{
+    atomic_clear(&cancelled);memset(scene.press,0,sizeof(scene.press));
+    frames=0;frame_ms=overruns=0;last_error=0;state=FX_STARTING;
+    avg_fps100=avg_ms10=max_ms=0;actual_fast=0;effective_q8=0;power_state=0;stats_limited=false;
+    config=*next;last_activity=now;++ripple_generation;pending_count=0;pending_dropped=0;++revision;
+}
+bool rgb_fx_boot(void)
+{
+    struct fx_config next={FX_WAVE,7,80,255,0,0,30,1,8000};
+    uint32_t now=k_uptime_get_32();
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    bool launch=state==FX_IDLE;
+    if(launch)start_session(&next,now);
+    k_spin_unlock(&guard,k);
+    if(launch)k_sem_give(&wake);
+    return launch;
+}
 bool rgb_fx_quiet(void)
 {
     k_spinlock_key_t k=k_spin_lock(&guard);bool q=state==FX_IDLE;k_spin_unlock(&guard,k);return q;
@@ -62,6 +101,7 @@ void rgb_fx_keys(const uint32_t stable[8])
     k_spinlock_key_t k=k_spin_lock(&guard);
     for(unsigned int s=0;s<FX_S;++s){
         uint32_t down=stable[s]&~held[s];held[s]=stable[s];
+        if(stable[s])last_activity=at; /* held physical key also prevents standby */
         if(state==FX_RUNNING||state==FX_STARTING)
             for(unsigned int r=0;r<FX_R;++r)if(down&BIT(r)){
                 scene.press[s][r]=at?at:1u;
@@ -192,7 +232,7 @@ static void safe_off(int err)
         if(!rc&&clock_fast){rc=bus_clock(false);if(!rc)clock_fast=false;}
         k_spinlock_key_t k=k_spin_lock(&guard);
         if(!rc){
-            last_error=err;state=FX_IDLE;config.mode=FX_OFF;
+            last_error=err;state=FX_IDLE;config.mode=FX_OFF;actual_fast=0;effective_q8=0;power_state=0;
             k_spin_unlock(&guard,k);
             break;
         }
@@ -213,42 +253,61 @@ static void worker(void *a,void *b,void *c)
         if(!active)continue;
         int rc=atomic_get(&cancelled)?-ECANCELED:start_hw(fast);
         if(rc){safe_off(rc);continue;}
-        uint32_t epoch=k_uptime_get_32(),seen=UINT32_MAX,wave_gen=UINT32_MAX;
-        uint32_t last_stats=epoch;bool first=true,was_limited=false;
+        uint32_t phase=0,phase_at=k_uptime_get_32(),wave_gen=UINT32_MAX;
+        uint32_t stats_at=phase_at,stat_count=0,stat_ms=0,stat_max=0;
+        unsigned int old_period=8000,old_mode=FX_OFF,old_fps=0,frac=0;
+        bool old_reverse=false,first=true;
+        int64_t due=k_uptime_get();
+        struct fx_fade fade={0,0,phase_at,0};
         for(;;){
             int64_t begin=k_uptime_get();
-            struct fx_config cfg;uint32_t rev,gen,queue_drops;unsigned int events;
+            struct fx_config cfg;struct fx_power_config p;uint32_t gen,activity;unsigned int events;bool reverse;
             k=k_spin_lock(&guard);
-            cfg=config;snapshot=scene;rev=revision;gen=ripple_generation;
+            cfg=config;p=power;reverse=reverse_wave;activity=last_activity;snapshot=scene;gen=ripple_generation;
             events=pending_count;memcpy(batch,pending,events*sizeof(batch[0]));
-            pending_count=0;queue_drops=pending_dropped;
+            pending_count=0;
             bool stop=atomic_get(&cancelled);
             k_spin_unlock(&guard,k);
             if(stop){rc=0;break;}
-            /* Read time after draining the queue: no future timestamp vs render. */
-            uint32_t now=k_uptime_get_32();if(seen!=rev){epoch=now;seen=rev;}
+            /* Reconfigure only between complete I2C frames; preserve the latched
+             * image, phase and event bank. Any failure follows fail-dark cleanup. */
+            if((cfg.fast!=0)!=fast){
+                if(cfg.fast)clock_fast=true;
+                rc=bus_clock(cfg.fast!=0);if(rc)break;
+                fast=cfg.fast!=0;clock_fast=fast;
+            }
+            uint32_t now=k_uptime_get_32();
+            if(first||old_mode!=cfg.mode)phase=0;
+            else phase=fx_phase_step(phase,now-phase_at,old_period,old_mode==FX_WAVE&&old_reverse);
+            phase_at=now;old_period=cfg.period;old_mode=cfg.mode;old_reverse=reverse;
+            bool standby=p.timeout&&now-activity>=(uint32_t)p.timeout*1000u;
+            uint16_t normal=(uint16_t)cfg.pct*256u;
+            uint16_t target=standby?(uint16_t)MIN(cfg.pct,p.standby_pct)*256u:normal;
+            if(first)fade=(struct fx_fade){target,target,now,0};
+            else fx_fade_target(&fade,target,target<fx_fade_value(&fade,now)?p.down_ms:p.up_ms,now);
+            uint16_t effective=fx_fade_value(&fade,now);
+            uint8_t ps=standby?(effective==target?2u:1u):(effective==target?0u:3u);
             if(first||wave_gen!=gen){memset(&ripples,0,sizeof(ripples));wave_gen=gen;}
             if(cfg.mode==FX_RIPPLE){
                 fx_ripple_prune(&ripples,now);
                 for(unsigned int i=0;i<events;++i)(void)fx_ripple_add(&ripples,&snapshot,batch[i],now);
             }
-            fx_render(&desired,&snapshot,&ripples,&cfg,now,now-epoch);
+            fx_render_phase(&desired,&snapshot,&ripples,&cfg,now,phase,effective);
             bool limited=fx_limit_frame(&desired);
             rc=flush(first);if(rc)break;
-            if(first||now-last_stats>=1000u){
-                if(cfg.mode==FX_RIPPLE)nrf54lm20a_usb_debug_printf(
-                    "[RGB_RIPPLE] active=%u pool_drop=%u queue_drop=%u",ripples.count,
-                    (unsigned int)ripples.dropped,(unsigned int)queue_drops);
-                if(first||limited||was_limited)nrf54lm20a_usb_debug_printf(
-                    "[RGB_FX_LOAD] limited=%u weighted_pwm=%u limit=%u",limited?1u:0u,
-                    (unsigned int)(fx_chip_load(&desired,0)+fx_chip_load(&desired,1)+fx_chip_load(&desired,2)),
-                    CHROMA_LED_LOAD_LIMIT);
-                was_limited=limited;last_stats=now;
-            }
             int64_t duration=k_uptime_get()-begin;
             unsigned int interval=(1000u+cfg.fps-1u)/cfg.fps;
+            ++stat_count;stat_ms+=(uint32_t)duration;stat_max=MAX(stat_max,(uint32_t)duration);
+            uint32_t window=k_uptime_get_32()-stats_at;
             k=k_spin_lock(&guard);
             ++frames;frame_ms=(uint16_t)MIN(duration,65535);
+            effective_q8=effective;power_state=ps;actual_fast=fast;stats_limited=limited;
+            if(window>=1000u){
+                avg_fps100=(uint16_t)MIN((uint64_t)stat_count*100000u/window,65535u);
+                avg_ms10=(uint16_t)MIN((uint64_t)stat_ms*10u/stat_count,65535u);
+                max_ms=(uint16_t)MIN(stat_max,65535u);
+                stats_at=k_uptime_get_32();stat_count=stat_ms=stat_max=0;
+            }
             if(duration>interval&&overruns<UINT16_MAX)++overruns;
             if(!atomic_get(&cancelled))state=FX_RUNNING;
             k_spin_unlock(&guard,k);
@@ -257,8 +316,13 @@ static void worker(void *a,void *b,void *c)
                 nrf54lm20a_usb_debug_printf("[RGB_FX] READY clock=%u fps=%u frame_ms=%u GCC=%u continuous=1",fast?400u:100u,cfg.fps,(unsigned int)duration,CHROMA_GCC_LAB);
             }
             first=false;
-            if(duration<interval)k_sem_take(&wake,K_MSEC(interval-duration));
-            else k_msleep(1); /* do not catch up in a tight loop */
+            /* Absolute deadlines with fractional ms accumulation; skip late slots. */
+            if(old_fps!=cfg.fps){old_fps=cfg.fps;due=begin;frac=0;}
+            due+=1000u/cfg.fps;frac+=1000u%cfg.fps;
+            if(frac>=cfg.fps){++due;frac-=cfg.fps;}
+            int64_t end=k_uptime_get();
+            if(due<=end){due=end+1;frac=0;}
+            k_sem_take(&wake,K_MSEC(due-end));
         }
         safe_off(rc);
     }
@@ -275,9 +339,43 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
     sys_put_le32(frames,out+24);sys_put_le16(frame_ms,out+28);sys_put_le16(overruns,out+30);
     k_spin_unlock(&guard,k);
 }
+static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool idle)
+{
+    int rc=0;uint8_t cmd=q[1];
+    if(cmd==RGB_FX_POWER_SET){
+        if(!available)rc=-EBUSY;
+        else if(len<11u||q[2]>1u||q[10]>1u)rc=-EINVAL;
+        else{
+            struct fx_power_config p;decode_power(&p,q+3);
+            if(!fx_power_valid(&p))rc=-EINVAL;
+            else if(q[10]&&!idle)rc=-EBUSY;
+            else{
+                if(q[10])rc=km_nv_rgb_write(q+3);
+                if(!rc){
+                    k_spinlock_key_t k=k_spin_lock(&guard);
+                    if(power.timeout!=p.timeout||power.standby_pct!=p.standby_pct||
+                       power.down_ms!=p.down_ms||power.up_ms!=p.up_ms)settings_saved=false;
+                    power=p;reverse_wave=q[2]!=0;if(q[10])settings_saved=true;
+                    k_spin_unlock(&guard,k);
+                }
+            }
+        }
+    }
+    memset(out,0,32);out[0]='R';out[1]='X';out[2]=1;out[3]=cmd;
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    out[4]=reverse_wave;sys_put_le16(power.timeout,out+5);out[7]=power.standby_pct;
+    sys_put_le16(power.down_ms,out+8);sys_put_le16(power.up_ms,out+10);
+    sys_put_le16(effective_q8,out+12);out[14]=power_state;out[15]=actual_fast;
+    sys_put_le32((uint32_t)rc,out+16);sys_put_le16(avg_fps100,out+20);
+    sys_put_le16(avg_ms10,out+22);sys_put_le16(max_ms,out+24);
+    out[26]=stats_limited;out[27]=settings_saved;
+    sys_put_le32(pending_dropped,out+28);
+    k_spin_unlock(&guard,k);return 1;
+}
 int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool can_start)
 {
-    if(!q||!out||len<2u||q[0]!=0xfa||q[1]<RGB_FX_SET||q[1]>RGB_FX_BIND)return -EINVAL;
+    if(!q||!out||len<2u||q[0]!=0xfa||q[1]<RGB_FX_SET||q[1]>RGB_FX_POWER_SET)return -EINVAL;
+    if(q[1]>=RGB_FX_POWER_GET)return power_api(q,len,out,available,can_start);
     uint8_t cmd=q[1];int rc=0;bool launch=false;
     if(cmd==RGB_FX_INFO){}
     else if(cmd==RGB_FX_SET&&len>=3u&&!q[2])rgb_fx_stop();
@@ -292,18 +390,15 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
                 if(state==FX_IDLE){
                     if(!can_start)rc=-EBUSY;
                     else{
-                        atomic_clear(&cancelled);memset(scene.press,0,sizeof(scene.press));
-                        frames=0;frame_ms=overruns=0;last_error=0;state=FX_STARTING;launch=true;
+                        start_session(&next,k_uptime_get_32());launch=true;
                     }
-                }else if((state!=FX_RUNNING&&state!=FX_STARTING)||next.fast!=config.fast)rc=-EBUSY;
-                if(!rc){
-                    /* Same-mode updates do not restart admitted ripples. A new
-                     * session or explicit mode change clears the event history. */
-                    if(launch||next.mode!=config.mode){
+                }else if(state!=FX_RUNNING&&state!=FX_STARTING)rc=-EBUSY;
+                if(!rc&&!launch){
+                    if(next.mode!=config.mode){
                         ++ripple_generation;pending_count=0;pending_dropped=0;
                         memset(scene.press,0,sizeof(scene.press));
                     }
-                    config=next;++revision;
+                    config=next;last_activity=k_uptime_get_32();++revision;
                 }
                 k_spin_unlock(&guard,k);
             }

@@ -72,7 +72,7 @@ LOG_OUTPUT_DEFINE(debug_output, append_output, format_buf, sizeof(format_buf));
 static void backend_process(const struct log_backend *const backend, union log_msg_generic *msg)
 {
     ARG_UNUSED(backend);
-    if (atomic_get(&panic_mode)) return;
+    if (!NRF54LM20A_USB_DEBUG_LOG || atomic_get(&panic_mode)) return;
     if (!atomic_cas(&formatter_busy, 0, 1)) {
         atomic_inc(&debug_dropped);
         return;
@@ -100,10 +100,11 @@ static void backend_panic(const struct log_backend *const backend)
 static const struct log_backend_api backend_api = {
     .process = backend_process, .dropped = backend_dropped, .panic = backend_panic,
 };
-LOG_BACKEND_DEFINE(nrf54lm20a_usb_log_backend, backend_api, true);
+LOG_BACKEND_DEFINE(nrf54lm20a_usb_log_backend, backend_api, NRF54LM20A_USB_DEBUG_LOG);
 
 void nrf54lm20a_usb_debug_printf(const char *fmt, ...)
 {
+    if(!NRF54LM20A_USB_DEBUG_LOG)return;
     char text[256];
     va_list ap;
     va_start(ap, fmt);
@@ -171,6 +172,7 @@ static void discard_pending(void)
 }
 void nrf54lm20a_usb_debug_pump(void)
 {
+    if(!NRF54LM20A_USB_DEBUG_LOG)return;
     atomic_val_t epoch = atomic_get(&debug_epoch);
     if (epoch != seen_epoch) {
         discard_pending();
@@ -211,6 +213,7 @@ void nrf54lm20a_usb_debug_pump(void)
 }
 void nrf54lm20a_usb_debug_stats(void)
 {
+    if(!NRF54LM20A_USB_DEBUG_LOG)return;
     printk("[DEBUG] q=%u drop=%u sub=%u cb=%u rej=%u\n",
         (unsigned int)k_msgq_num_used_get(&debug_queue),
         (unsigned int)atomic_get(&debug_dropped),

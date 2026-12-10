@@ -19,7 +19,7 @@ static const uint8_t addresses[]={DT_PROP_BY_IDX(NODE,addresses,0),DT_PROP_BY_ID
     DT_PROP_BY_IDX(NODE,addresses,2),DT_PROP_BY_IDX(NODE,addresses,3)};
 enum {IDLE,PROBING,RESETTING,PROGRAMMING,LIT,FAULT};
 enum {PREPARE,ENABLE,UPDATE,VERIFY};
-static bool configured,ready,link_up,dark=true,only_probe,static_mode,multi_mode;
+static bool configured,ready,link_up,dark=true,only_probe,static_mode,multi_mode,boot_pending;
 static uint8_t scope,brightness,work_chip,phase,multi_count;
 static uint8_t state,ack,media,chip,sw,group,r,g,b,probe_idx,reset_idx;
 static size_t pos;
@@ -65,7 +65,8 @@ void rgb_lab_init(void)
         if(addresses[i]<0x08||addresses[i]>0x77){fail(-EINVAL);return;}
         for(unsigned int j=0;j<i;++j)if(addresses[j]==addresses[i]){fail(-EINVAL);return;}
     }
-    ready=true;state=IDLE;
+    ready=true;state=IDLE;boot_pending=true;
+    rgb_fx_load_settings();
     (void)chroma_reset_plan(&reset);
     nrf54lm20a_usb_debug_printf("[RGB] READY; output off; GCC cap=%u",CHROMA_GCC_LAB);
 }
@@ -132,7 +133,10 @@ void rgb_lab_service(bool link,bool idle,bool locked)
         }
         return;
     }
-    if(!busy_state())return;
+    if(!busy_state()){
+        if(boot_pending&&idle&&state==IDLE&&dark&&rgb_fx_boot())boot_pending=false;
+        return;
+    }
     if(!idle){fail(-EBUSY);return;}
     if(now<deadline)return;
     /* One I2C operation per pass. Preserve the proven reset / single-pixel path.
@@ -222,9 +226,14 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
 }
 int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locked)
 {
-    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_FX_BIND)return -EINVAL;
-    if(q[1]>=RGB_FX_SET)return rgb_fx_api(q,len,out,ready&&link_up&&!locked,
-        idle&&rgb_lab_quiet());
+    if(!q||!out||len<2||len>32||q[0]!=0xfa||q[1]<RGB_INFO||q[1]>RGB_FX_POWER_SET)return -EINVAL;
+    if(q[1]==RGB_FX_POWER_GET||q[1]==RGB_FX_POWER_SET)
+        return rgb_fx_api(q,len,out,ready&&link_up&&!locked,idle);
+    if(q[1]>=RGB_FX_SET){
+        if(q[1]==RGB_FX_SET&&!locked)boot_pending=false;
+        return rgb_fx_api(q,len,out,ready&&link_up&&!locked,idle&&rgb_lab_quiet());
+    }
+    if(q[1]!=RGB_INFO&&!locked)boot_pending=false;
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){

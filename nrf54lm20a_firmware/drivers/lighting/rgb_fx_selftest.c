@@ -35,6 +35,24 @@ int main(void)
     CHECK(rgb_physical_map_valid());
     CHECK(rgb_wave_hue(0,0)==0&&rgb_wave_hue(1365,512)==0&&rgb_wave_hue(2730,1024)==0);
     CHECK(rgb_physical_distance(0,0,300,400)==500);
+    struct fx_power_config power={60,1000,300,15};
+    CHECK(fx_power_valid(&power));power.timeout=3601;CHECK(!fx_power_valid(&power));
+    struct fx_fade fade={20480,20480,100,0};
+    fx_fade_target(&fade,3840,1000,100);
+    CHECK(fx_fade_value(&fade,100)==20480&&fx_fade_value(&fade,600)==12160&&fx_fade_value(&fade,1100)==3840);
+    fx_fade_target(&fade,20480,300,600);
+    CHECK(fx_fade_value(&fade,600)==12160&&fx_fade_value(&fade,900)==20480);
+    fade=(struct fx_fade){20480,3840,UINT32_MAX-99u,1000};
+    CHECK(fx_fade_value(&fade,400)==12160);
+    uint32_t ph=fx_phase_step(0,2000,8000,false);
+    CHECK(ph==UINT32_C(0x40000000)&&fx_phase_step(ph,0,8000,true)==ph&&fx_phase_step(ph,2000,8000,true)==0);
+    struct fx_config cycle={FX_CYCLE,7,100,255,0,0,30,1,8000};
+    for(uint32_t n=0;n<8000u;n+=17u){
+        fx_render(&image,&scene,&waves,&cycle,n,n);
+        CHECK(!fx_limit_frame(&image)&&nonzero()==162);
+        CHECK(fx_chip_load(&image,0)+fx_chip_load(&image,1)+fx_chip_load(&image,2)==49470u);
+    }
+    puts("[RGB_POWER_SELFTEST] PASS fade, wake reversal, wrap, phase direction, constant load Color Cycle");
     struct fx_config c={FX_STATIC,7,25,255,255,255,30,0,2000};
     CHECK(fx_config_valid(&c));fx_render(&image,&scene,&waves,&c,1000,0);
     CHECK(nonzero()==162);

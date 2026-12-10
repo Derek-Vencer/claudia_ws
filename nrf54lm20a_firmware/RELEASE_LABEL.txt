@@ -1,1 +1,1 @@
-0.2.5.25 - RGB Persistent Effects and Multi-Ripple (bench)
+0.2.5.26 - Smooth RGB Transition and Auto Standby (bench)

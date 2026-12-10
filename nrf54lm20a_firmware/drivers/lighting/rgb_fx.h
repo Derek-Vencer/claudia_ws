@@ -27,6 +27,16 @@ struct fx_press_event {uint32_t at;uint8_t r,s;};
 struct fx_ripple {uint32_t at;uint16_t x,y;};
 struct fx_ripple_bank {struct fx_ripple wave[FX_RIPPLE_CAP];unsigned int count;uint32_t dropped;};
 struct fx_image {uint8_t row[FX_CHIPS][FX_ROWS][FX_BYTES];};
+#define FX_PCT_Q8_MAX 25600u
+struct fx_power_config {uint16_t timeout,down_ms,up_ms;uint8_t standby_pct;};
+struct fx_fade {uint16_t from,to;uint32_t at;uint16_t duration;};
+bool fx_power_valid(const struct fx_power_config *p);
+uint16_t fx_fade_value(const struct fx_fade *f,uint32_t now);
+void fx_fade_target(struct fx_fade *f,uint16_t target,uint16_t duration,uint32_t now);
+uint32_t fx_phase_step(uint32_t phase,uint32_t delta,unsigned int period,bool reverse);
+void fx_render_phase(struct fx_image *out,const struct fx_scene *scene,
+                     const struct fx_ripple_bank *bank,const struct fx_config *c,
+                     uint32_t now,uint32_t phase,uint16_t pct_q8);
 bool fx_config_valid(const struct fx_config *c);
 unsigned int fx_row_bytes(unsigned int chip);
 void fx_ripple_prune(struct fx_ripple_bank *bank,uint32_t now);

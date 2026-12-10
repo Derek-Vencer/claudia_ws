@@ -185,6 +185,18 @@ target_sources(app PRIVATE src/main.c ../../subsystems/usb_hid/hid_report.c
     ../../subsystems/usb_hid/hid_selftest.c)
 if(NRF54LM20A_USB_DEBUG)
   target_sources(app PRIVATE src/debug_hid.c src/debug_wire.c)
+  # Keep the compatible debug HID collection but silence its log stream by default.
+  set(debug_output 1)
+  if(NRF54LM20A_USB_DFU AND NRF54LM20A_RGB_LAB)
+    set(debug_output 0)
+  endif()
+  if("$ENV{NRF54LM20A_USB_DEBUG_LOG}" STREQUAL "1")
+    set(debug_output 1)
+  elseif("$ENV{NRF54LM20A_USB_DEBUG_LOG}" STREQUAL "0")
+    set(debug_output 0)
+  endif()
+  target_compile_definitions(app PRIVATE NRF54LM20A_USB_DEBUG_LOG=${debug_output})
+  message(STATUS "USB Debug Log output=${debug_output}")
 endif()
 if(NRF54LM20A_MATRIX_GPIO)
   target_sources(app PRIVATE src/matrix_gpio_lab.c
