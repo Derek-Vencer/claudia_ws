@@ -1,4 +1,5 @@
 #include "rgb_fx.h"
+#include "rgb_profile.h"
 #include "chroma.h"
 #include "rgb_physical_map.h"
 #include <stdio.h>
@@ -175,5 +176,28 @@ int main(void)
     puts("[RGB_DUAL_SELFTEST] PASS independent events, fixed 80%, speed, MAX blend, all modes, overload, settings roundtrip/defaults");
     puts("[RGB_RIPPLE_SELFTEST] PASS independent repeated press, 128 waves, MAX blend, individual expiry, overload and clock wrap");
     puts("[RGB_FX_SELFTEST] PASS physical map, global wave, smooth breathing, reactive, unbound ripple, BGR and weighted load cap");
+    static struct fx_profiles profiles;
+    struct fx_saved profile_cfg;
+    static struct fx_scene profile_scene;
+    static uint8_t profile_seed[FX_SETTINGS_BYTES];
+    struct fx_power_config shared={90,1000,300,15};
+    fx_settings_defaults(&profile_cfg,&profile_scene);
+    fx_settings_pack(profile_seed,&profile_cfg,&profile_scene);
+    fx_profiles_seed(&profiles,profile_seed,1,true);
+    CHECK(profiles.active==1&&profiles.saved_mask==7);
+    profile_cfg.general.mode=FX_OFF;profile_cfg.keypress.mode=2;profile_cfg.keypress.speed=4;
+    profile_scene.press[0][0]=1234;
+    fx_profiles_capture(&profiles,&profile_cfg,&profile_scene,false);
+    CHECK(profiles.saved_mask==5);
+    CHECK(fx_profiles_restore(&profiles,0,&profile_cfg,&profile_scene,&shared));
+    CHECK(profile_cfg.general.mode==FX_WAVE&&profile_cfg.keypress.mode==1&&profile_cfg.power.timeout==90);
+    profile_cfg.general.pct=44;fx_profiles_capture(&profiles,&profile_cfg,&profile_scene,true);
+    CHECK(fx_profiles_restore(&profiles,1,&profile_cfg,&profile_scene,&shared));
+    CHECK(profile_cfg.general.mode==FX_OFF&&profile_cfg.keypress.mode==2&&profile_cfg.keypress.speed==4&&profile_scene.press[0][0]==0);
+    CHECK(fx_profiles_restore(&profiles,2,&profile_cfg,&profile_scene,&shared));
+    CHECK(profile_cfg.general.pct==80&&profile_cfg.keypress.speed==2);
+    CHECK(fx_profiles_restore(&profiles,0,&profile_cfg,&profile_scene,&shared)&&profile_cfg.general.pct==44);
+    CHECK(!fx_profiles_restore(&profiles,3,&profile_cfg,&profile_scene,&shared));
+    puts("[RGB_PROFILE_SELFTEST] PASS 3 profiles, migration seed, RAM retention, shared standby, event reset, saved mask");
     return 0;
 }
