@@ -9,6 +9,10 @@
 #define RGB_FX_BIND 0xe9u
 #define RGB_FX_POWER_GET 0xeau
 #define RGB_FX_POWER_SET 0xebu
+#define RGB_FX_KEYPRESS 0xecu
+#define RGB_FX_SETTINGS 0xedu
+#define RGB_FX_PIXEL_GET 0xeeu
+void rgb_fx_user_off(void);
 void rgb_fx_load_settings(void);
 bool rgb_fx_boot(void);
 bool rgb_fx_quiet(void);

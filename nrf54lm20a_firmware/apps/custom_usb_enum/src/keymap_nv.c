@@ -1,5 +1,9 @@
 #include "keymap_nv.h"
 #include "debug_hid.h"
+#if NRF54LM20A_RGB_LAB
+#include "rgb_fx.h"
+static struct km_state *rgb_nv_owner;
+#endif
 #if NRF54LM20A_USB_DFU
 #include "dfu_usb.h"
 #endif
@@ -184,6 +188,9 @@ static int write_record(const uint8_t *data,size_t len)
 }
 void km_nv_init(struct km_state *k)
 {
+#if NRF54LM20A_RGB_LAB
+    rgb_nv_owner=k;
+#endif
     fs.flash_device=PARTITION_DEVICE(storage_partition);
     fs.offset=PARTITION_OFFSET(storage_partition);
     fs.sector_size=SECTOR_SIZE;
@@ -274,6 +281,36 @@ int km_nv_dfu_write(const uint8_t *data,size_t n)
 
 #if NRF54LM20A_RGB_LAB
 #define RGB_SETTINGS_ID UINT32_C(0x52474201)
+#define RGB_FULL_ID UINT32_C(0x52474202)
+#define RGB_FULL_RECORD (5u+FX_SETTINGS_BYTES)
+BUILD_ASSERT(RGB_FULL_RECORD+256u<SECTOR_SIZE);
+/* Main-loop-only buffers. ZMS CRC plus exact length/version/epoch and codec
+ * validation prevent partially applying an invalid record. */
+static _Alignas(16) uint8_t rgb_record[RGB_FULL_RECORD],rgb_check[FX_SETTINGS_BYTES];
+int km_nv_rgb_full_read(uint8_t *data,size_t n)
+{
+    if(!data||n!=FX_SETTINGS_BYTES||!rgb_nv_owner)return -EINVAL;
+    if(!store.ready||store.blocked)return -EIO;
+    ssize_t len=zms_get_data_length(&fs,RGB_FULL_ID);
+    if(len!=(ssize_t)sizeof(rgb_record))return len<0?(int)len:-EINVAL;
+    if(zms_read(&fs,RGB_FULL_ID,rgb_record,sizeof(rgb_record))!=len)return -EIO;
+    if(rgb_record[0]!=2)return -EINVAL;
+    if(!rgb_nv_owner->macro_epoch||sys_get_le32(rgb_record+1)!=rgb_nv_owner->macro_epoch)return -ESTALE;
+    memcpy(data,rgb_record+5,n);return 0;
+}
+int km_nv_rgb_full_write(const uint8_t *data,size_t n)
+{
+    if(!data||n!=FX_SETTINGS_BYTES||!rgb_nv_owner)return -EINVAL;
+    if(!km_nv_mt_ready()||dfu_usb_locked())return -EBUSY;
+    /* Establish a nonzero durable epoch now, not on first later Macro save. */
+    int rc=ensure_epoch(rgb_nv_owner);if(rc)return rc;
+    rgb_record[0]=2;sys_put_le32(rgb_nv_owner->macro_epoch,rgb_record+1);memcpy(rgb_record+5,data,n);
+    ssize_t len=zms_write(&fs,RGB_FULL_ID,rgb_record,sizeof(rgb_record));
+    if(len<0)return (int)len;
+    if(len&&len!=(ssize_t)sizeof(rgb_record))return -EIO;
+    rc=km_nv_rgb_full_read(rgb_check,n);
+    return rc?rc:memcmp(data,rgb_check,n)?-EIO:0;
+}
 /* Independent record; keymap factory epoch invalidates previous RGB settings. */
 int km_nv_rgb_read(uint8_t data[7])
 {

@@ -1,1 +1,1 @@
-0.2.5.26 - Smooth RGB Transition and Auto Standby (bench)
+0.2.5.27 - Dual-Layer RGB and Keypress Light Engine (bench)

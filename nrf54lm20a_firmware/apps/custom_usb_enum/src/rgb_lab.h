@@ -11,6 +11,7 @@
 #define RGB_STATIC 0xe4u
 #define RGB_MULTI 0xe5u
 void rgb_lab_init(void);
+void rgb_lab_factory_reset(void);
 void rgb_lab_off(void);
 bool rgb_lab_quiet(void);
 void rgb_lab_service(bool link,bool idle,bool locked);

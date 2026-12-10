@@ -95,3 +95,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [RGB Persistent Effects and Multi-Ripple v0.2.5.25](docs/RGB_PERSIST_V02525.md) (bench; GCC 16, continuous FX, Test App v0.1.20).
 
 - [RGB boot wave, direction and auto standby v0.2.5.26](docs/RGB_STANDBY_V02526.md) (bench; Test App v0.1.21).
+
+- [RGB Dual-Layer, Keypress Light and Unified Settings v0.2.5.27](docs/RGB_DUAL_V02527.md) (bench; Test App v0.1.22).

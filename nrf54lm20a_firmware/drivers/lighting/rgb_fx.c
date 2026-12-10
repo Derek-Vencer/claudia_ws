@@ -184,3 +184,111 @@ void fx_render(struct fx_image *out,const struct fx_scene *scene,
     uint32_t phase=c&&c->period?fx_phase_step(0,elapsed,c->period,false):0;
     fx_render_phase(out,scene,bank,c,now,phase,c?(uint16_t)(c->pct*256u):0);
 }
+
+/* Each press captures color/speed/mode once. Expire by scaled age, not by a
+ * global clock reset, so earlier admitted events survive later keypresses. */
+static const uint8_t speed_q2[]={2,3,4,6,8};
+bool fx_keypress_valid(const struct fx_keypress_config *c)
+{
+    return c&&c->enabled<=1u&&c->mode>=1u&&c->mode<=2u&&c->speed<5u;
+}
+static uint32_t key_age(const struct fx_keypress_event *e,uint32_t now)
+{
+    uint32_t age=now-e->at;
+    return age>=3200u?3200u:age*speed_q2[e->cfg.speed]/4u;
+}
+static uint32_t key_life(const struct fx_keypress_event *e){return e->cfg.mode==1u?650u:1600u;}
+void fx_keypress_prune(struct fx_keypress_bank *bank,uint32_t now)
+{
+    unsigned int kept=0;
+    for(unsigned int i=0;i<bank->count;++i)
+        if(key_age(&bank->event[i],now)<key_life(&bank->event[i]))bank->event[kept++]=bank->event[i];
+    bank->count=kept;
+}
+bool fx_keypress_add(struct fx_keypress_bank *bank,const struct fx_scene *scene,const struct fx_keypress_config *cfg,struct fx_press_event e,uint32_t now)
+{
+    if(!fx_keypress_valid(cfg)||!cfg->enabled)return false;
+    struct fx_keypress_event k={e.at,0,0,e.r,e.s,*cfg};
+    if(key_age(&k,now)>=key_life(&k))return false;
+    uint32_t x=0,y=0,n=0;
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
+        for(unsigned int w=0;w<FX_SWITCHES;++w){
+            uint8_t r,s;if(!trigger(scene,i,g,w,&r,&s)||r!=e.r||s!=e.s)continue;
+            const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
+            x+=p->x;y+=p->y;++n;
+        }
+    if(!n)return false;
+    if(bank->count>=FX_RIPPLE_CAP){if(bank->dropped<UINT32_MAX)++bank->dropped;return false;}
+    k.x=(uint16_t)((x+n/2u)/n);k.y=(uint16_t)((y+n/2u)/n);
+    bank->event[bank->count++]=k;return true;
+}
+void fx_keypress_mix(struct fx_image *out,const struct fx_scene *scene,const struct fx_keypress_bank *bank,uint32_t now)
+{
+    if(!bank||!bank->count)return;
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)
+        for(unsigned int w=0;w<FX_SWITCHES;++w){
+            const struct rgb_physical_position *p=&rgb_physical_map[i][g][w];
+            if(!p->position_valid||!chroma_static_populated(i,w+1u,g+1u))continue;
+            uint8_t r=255,s=255;bool bound=trigger(scene,i,g,w,&r,&s);
+            unsigned int col=3u*(w/2u)+(w%2u);
+            for(unsigned int j=0;j<bank->count;++j){
+                const struct fx_keypress_event *e=&bank->event[j];
+                uint32_t age=key_age(e,now),level;
+                if(age>=key_life(e))continue;
+                if(e->cfg.mode==1u){
+                    if(!bound||r!=e->r||s!=e->s)continue;
+                    level=(650u-age)*65535u/650u;
+                }else{
+                    uint32_t radius=age*3u,lo=radius>350u?radius-350u:0u,hi=radius+350u;
+                    uint32_t dx=p->x>e->x?p->x-e->x:e->x-p->x,dy=p->y>e->y?p->y-e->y:e->y-p->y,d2=dx*dx+dy*dy;
+                    if(d2<lo*lo||d2>=hi*hi)continue;
+                    uint32_t d=rgb_physical_distance(p->x,p->y,e->x,e->y),delta=d>radius?d-radius:radius-d;
+                    if(delta>=350u)continue;
+                    level=(350u-delta)*65535u/350u;
+                    if(age>1200u)level=level*(1600u-age)/400u;
+                }
+                const uint8_t bgr[]={e->cfg.b,e->cfg.g,e->cfg.r};
+                for(unsigned int k=0;k<3u;++k){
+                    uint8_t v=(uint8_t)(((uint32_t)bgr[k]*FX_KEYPRESS_PCT*level+3276750u)/6553500u);
+                    uint8_t *dst=&out->row[i][3u*g+k][col];if(v>*dst)*dst=v;
+                }
+            }
+        }
+}
+static void put16(uint8_t *d,uint16_t v){d[0]=(uint8_t)v;d[1]=(uint8_t)(v>>8);}
+static uint16_t get16(const uint8_t *d){return (uint16_t)(d[0]|((uint16_t)d[1]<<8));}
+void fx_settings_defaults(struct fx_saved *s,struct fx_scene *scene)
+{
+    *s=(struct fx_saved){{FX_WAVE,7,80,255,0,0,30,1,8000},{60,1000,300,15},{1,1,2,255,255,255},1,0};
+    memset(scene,0,sizeof(*scene));
+}
+void fx_settings_pack(uint8_t d[FX_SETTINGS_BYTES],const struct fx_saved *s,const struct fx_scene *scene)
+{
+    const struct fx_config *c=&s->general;const struct fx_power_config *p=&s->power;const struct fx_keypress_config *k=&s->keypress;
+    d[0]=s->enabled;d[1]=c->mode;d[2]=c->scope;d[3]=c->pct;d[4]=c->r;d[5]=c->g;d[6]=c->b;d[7]=c->fps;d[8]=c->fast;put16(d+9,c->period);
+    d[11]=s->reverse;put16(d+12,p->timeout);d[14]=p->standby_pct;put16(d+15,p->down_ms);put16(d+17,p->up_ms);
+    d[19]=k->enabled;d[20]=k->mode;d[21]=k->speed;d[22]=k->r;d[23]=k->g;d[24]=k->b;
+    unsigned int n=25;
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)for(unsigned int w=0;w<FX_SWITCHES;++w){
+        const struct fx_color *v=&scene->custom[i][g][w];const struct fx_binding *b=&scene->layout[i][g][w];
+        d[n++]=v->r;d[n++]=v->g;d[n++]=v->b;d[n++]=b->valid;d[n++]=b->valid==1u?b->r:0;d[n++]=b->valid==1u?b->s:0;
+    }
+}
+bool fx_settings_unpack(const uint8_t d[FX_SETTINGS_BYTES],struct fx_saved *s,struct fx_scene *scene)
+{
+    struct fx_saved next={{d[1],d[2],d[3],d[4],d[5],d[6],d[7],d[8],get16(d+9)},
+        {get16(d+12),get16(d+15),get16(d+17),d[14]},{d[19],d[20],d[21],d[22],d[23],d[24]},d[0],d[11]};
+    if(next.enabled>1u||next.reverse>1u||!fx_config_valid(&next.general)||!fx_power_valid(&next.power)||!fx_keypress_valid(&next.keypress))return false;
+    unsigned int n=25;
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)for(unsigned int w=0;w<FX_SWITCHES;++w,n+=6u){
+        uint8_t b=d[n+3],r=d[n+4],ss=d[n+5];
+        if(b>2u||(b==1u&&(r>=FX_R||ss>=FX_S||(r==16u&&ss<4u)))||(b!=1u&&(r||ss)))return false;
+        if(!rgb_physical_map[i][g][w].position_valid&&(d[n]||d[n+1]||d[n+2]||b))return false;
+    }
+    *s=next;memset(scene,0,sizeof(*scene));n=25;
+    for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)for(unsigned int w=0;w<FX_SWITCHES;++w,n+=6u){
+        scene->custom[i][g][w]=(struct fx_color){d[n],d[n+1],d[n+2]};
+        scene->layout[i][g][w]=(struct fx_binding){d[n+4],d[n+5],0,0,d[n+3]};
+    }
+    return true;
+}

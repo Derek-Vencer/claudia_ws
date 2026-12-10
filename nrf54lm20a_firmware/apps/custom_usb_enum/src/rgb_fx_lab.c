@@ -40,6 +40,17 @@ static struct fx_press_event pending[FX_RIPPLE_CAP],batch[FX_RIPPLE_CAP];
 static unsigned int pending_count;
 static uint32_t pending_dropped,ripple_generation;
 static struct fx_ripple_bank ripples;
+/* Independent overlay bank and queue: general mode changes never clear these. */
+struct queued_keypress {struct fx_press_event press;struct fx_keypress_config cfg;};
+static struct queued_keypress key_pending[FX_RIPPLE_CAP],key_batch[FX_RIPPLE_CAP];
+static struct fx_keypress_bank key_bank;
+static struct fx_keypress_config keypress={1,1,2,255,255,255};
+static unsigned int key_pending_count;
+static uint32_t key_generation,key_dropped,key_pool_dropped;
+static uint8_t key_active;
+static bool rgb_enabled=true;
+static struct fx_scene settings_scene;
+static uint8_t settings_data[FX_SETTINGS_BYTES];
 static bool clock_fast;
 static struct fx_power_config power={60,1000,300,15};
 static bool reverse_wave,stats_limited;
@@ -53,32 +64,62 @@ static void decode_power(struct fx_power_config *p,const uint8_t d[7])
     p->timeout=sys_get_le16(d);p->standby_pct=d[2];
     p->down_ms=sys_get_le16(d+3);p->up_ms=sys_get_le16(d+5);
 }
+static void install_settings(const struct fx_saved *s,bool saved)
+{
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    config=s->general;power=s->power;keypress=s->keypress;rgb_enabled=s->enabled!=0;
+    reverse_wave=s->reverse!=0;scene=settings_scene;settings_saved=saved;
+    ++ripple_generation;++key_generation;pending_count=key_pending_count=0;
+    pending_dropped=ripple_pool_dropped=key_dropped=key_pool_dropped=0;key_active=0;
+    last_activity=k_uptime_get();
+    k_spin_unlock(&guard,k);
+}
+static struct fx_saved current_settings(void)
+{
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    struct fx_saved s={config,power,keypress,rgb_enabled,reverse_wave};
+    k_spin_unlock(&guard,k);return s;
+}
+static int save_settings(const struct fx_saved *s,const struct fx_scene *custom)
+{
+    /* All config mutations and ZMS calls have the same main-loop owner.
+     * Worker only snapshots scene under guard; it never mutates custom/layout. */
+    fx_settings_pack(settings_data,s,custom);
+    return km_nv_rgb_full_write(settings_data,sizeof(settings_data));
+}
 void rgb_fx_load_settings(void)
 {
-    uint8_t d[7];struct fx_power_config p={60,1000,300,15};
-    bool saved=!km_nv_rgb_read(d);
-    if(saved){decode_power(&p,d);if(!fx_power_valid(&p)){p=(struct fx_power_config){60,1000,300,15};saved=false;}}
-    k_spinlock_key_t k=k_spin_lock(&guard);
-    power=p;settings_saved=saved;reverse_wave=false;
-    k_spin_unlock(&guard,k);
+    struct fx_saved s;fx_settings_defaults(&s,&settings_scene);
+    int rc=km_nv_rgb_full_read(settings_data,sizeof(settings_data));
+    bool saved=!rc&&fx_settings_unpack(settings_data,&s,&settings_scene);
+    if(!saved){
+        fx_settings_defaults(&s,&settings_scene);
+        /* Only migrate the old 7-byte standby record when v27 record absent.
+         * Stale epoch / corrupt v27 record never resurrects older settings. */
+        if(rc==-ENOENT){
+            uint8_t d[7];struct fx_power_config p;
+            if(!km_nv_rgb_read(d)){decode_power(&p,d);if(fx_power_valid(&p))s.power=p;}
+        }
+    }
+    install_settings(&s,saved);
 }
 static void start_session(const struct fx_config *next,int64_t now)
 {
     atomic_clear(&cancelled);memset(scene.press,0,sizeof(scene.press));
     frames=0;frame_ms=overruns=0;last_error=0;state=FX_STARTING;
     avg_fps100=avg_ms10=max_ms=0;actual_fast=0;effective_q8=0;power_state=0;stats_limited=false;
-    config=*next;last_activity=now;++ripple_generation;pending_count=0;pending_dropped=0;ripple_pool_dropped=0;
+    config=*next;last_activity=now;++ripple_generation;++key_generation;pending_count=key_pending_count=0;pending_dropped=ripple_pool_dropped=key_dropped=key_pool_dropped=0;key_active=0;
 }
 bool rgb_fx_boot(void)
 {
-    struct fx_config next={FX_WAVE,7,80,255,0,0,30,1,8000};
     int64_t now=k_uptime_get();
     k_spinlock_key_t k=k_spin_lock(&guard);
-    bool launch=state==FX_IDLE;
+    bool ready=state==FX_IDLE,launch=ready&&rgb_enabled;
+    struct fx_config next=config;
     if(launch)start_session(&next,now);
     k_spin_unlock(&guard,k);
     if(launch)k_sem_give(&wake);
-    return launch;
+    return ready; /* saved Off consumes boot request without driving SDB */
 }
 bool rgb_fx_quiet(void)
 {
@@ -96,6 +137,13 @@ void rgb_fx_stop(void)
     k_spin_unlock(&guard,k);
     if(active)k_sem_give(&wake);
 }
+void rgb_fx_user_off(void)
+{
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    if(rgb_enabled){rgb_enabled=false;settings_saved=false;}
+    k_spin_unlock(&guard,k);
+    rgb_fx_stop();
+}
 void rgb_fx_keys(const uint32_t stable[8])
 {
     int64_t when=k_uptime_get();uint32_t at=(uint32_t)when;
@@ -106,6 +154,11 @@ void rgb_fx_keys(const uint32_t stable[8])
         if(state==FX_RUNNING||state==FX_STARTING)
             for(unsigned int r=0;r<FX_R;++r)if(down&BIT(r)){
                 scene.press[s][r]=at?at:1u;
+                if(keypress.enabled&&!(r==16u&&s<4u)){
+                    if(key_pending_count<FX_RIPPLE_CAP)
+                        key_pending[key_pending_count++]=(struct queued_keypress){{at,(uint8_t)r,(uint8_t)s},keypress};
+                    else if(key_dropped<UINT32_MAX)++key_dropped;
+                }
                 if(config.mode==FX_RIPPLE&&!(r==16u&&s<4u)){
                     if(pending_count<FX_RIPPLE_CAP)
                         pending[pending_count++]=(struct fx_press_event){at,(uint8_t)r,(uint8_t)s};
@@ -233,7 +286,7 @@ static void safe_off(int err)
         if(!rc&&clock_fast){rc=bus_clock(false);if(!rc)clock_fast=false;}
         k_spinlock_key_t k=k_spin_lock(&guard);
         if(!rc){
-            last_error=err;state=FX_IDLE;config.mode=FX_OFF;actual_fast=0;effective_q8=0;power_state=0;
+            last_error=err;state=FX_IDLE;actual_fast=0;effective_q8=0;power_state=0;key_active=0;key_pending_count=0;
             k_spin_unlock(&guard,k);
             break;
         }
@@ -254,7 +307,7 @@ static void worker(void *a,void *b,void *c)
         if(!active)continue;
         int rc=atomic_get(&cancelled)?-ECANCELED:start_hw(fast);
         if(rc){safe_off(rc);continue;}
-        uint32_t phase=0,phase_at=k_uptime_get_32(),wave_gen=UINT32_MAX;
+        uint32_t phase=0,phase_at=k_uptime_get_32(),wave_gen=UINT32_MAX,key_gen=UINT32_MAX;
         uint32_t stats_at=phase_at,stat_count=0,stat_ms=0,stat_max=0;
         unsigned int old_period=8000,old_mode=FX_OFF,old_fps=0,frac=0;
         bool old_reverse=false,first=true;
@@ -262,11 +315,12 @@ static void worker(void *a,void *b,void *c)
         struct fx_fade fade={0,0,phase_at,0};
         for(;;){
             int64_t begin=k_uptime_get();
-            struct fx_config cfg;struct fx_power_config p;uint32_t gen;int64_t activity;unsigned int events;bool reverse;
+            struct fx_config cfg;struct fx_power_config p;uint32_t gen,kg;int64_t activity;unsigned int events,key_events;bool reverse,key_on;
             k=k_spin_lock(&guard);
             cfg=config;p=power;reverse=reverse_wave;activity=last_activity;snapshot=scene;gen=ripple_generation;
             events=pending_count;memcpy(batch,pending,events*sizeof(batch[0]));
-            pending_count=0;
+            pending_count=0;kg=key_generation;key_on=keypress.enabled!=0;
+            key_events=key_pending_count;memcpy(key_batch,key_pending,key_events*sizeof(key_batch[0]));key_pending_count=0;
             bool stop=atomic_get(&cancelled);
             k_spin_unlock(&guard,k);
             if(stop){rc=0;break;}
@@ -294,7 +348,14 @@ static void worker(void *a,void *b,void *c)
                 fx_ripple_prune(&ripples,now);
                 for(unsigned int i=0;i<events;++i)(void)fx_ripple_add(&ripples,&snapshot,batch[i],now);
             }
+            if(first||key_gen!=kg){memset(&key_bank,0,sizeof(key_bank));key_gen=kg;}
+            fx_keypress_prune(&key_bank,now);
+            if(key_on)for(unsigned int i=0;i<key_events;++i)
+                (void)fx_keypress_add(&key_bank,&snapshot,&key_batch[i].cfg,key_batch[i].press,now);
             fx_render_phase(&desired,&snapshot,&ripples,&cfg,now,phase,effective);
+            /* Full 80% overlay is independent of general standby fade.
+             * The only outgoing image is the combined MAX-blended frame. */
+            if(key_on)fx_keypress_mix(&desired,&snapshot,&key_bank,now);
             bool limited=fx_limit_frame(&desired);
             rc=flush(first);if(rc)break;
             int64_t duration=k_uptime_get()-begin;
@@ -304,6 +365,7 @@ static void worker(void *a,void *b,void *c)
             k=k_spin_lock(&guard);
             ++frames;frame_ms=(uint16_t)MIN(duration,65535);
             effective_q8=effective;power_state=ps;actual_fast=fast;stats_limited=limited;ripple_pool_dropped=ripples.dropped;
+            key_active=(uint8_t)key_bank.count;key_pool_dropped=key_bank.dropped;
             if(window>=1000u){
                 avg_fps100=(uint16_t)MIN((uint64_t)stat_count*100000u/window,65535u);
                 avg_ms10=(uint16_t)MIN((uint64_t)stat_ms*10u/stat_count,65535u);
@@ -334,7 +396,7 @@ static void reply(uint8_t cmd,int rc,uint8_t out[32])
 {
     memset(out,0,32);out[0]='F';out[1]='X';out[2]=1;out[3]=cmd;
     k_spinlock_key_t k=k_spin_lock(&guard);
-    out[4]=(uint8_t)state;out[5]=config.mode;out[6]=config.scope;out[7]=config.pct;
+    out[4]=(uint8_t)state;out[5]=state==FX_IDLE?FX_OFF:config.mode;out[6]=config.scope;out[7]=config.pct;
     out[8]=config.r;out[9]=config.g;out[10]=config.b;out[11]=config.fps;
     sys_put_le16(config.period,out+12);out[14]=config.fast;out[15]=CHROMA_STATIC_MAX_PERCENT;
     sys_put_le32((uint32_t)rc,out+16);sys_put_le32((uint32_t)last_error,out+20);
@@ -352,11 +414,12 @@ static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,
             if(!fx_power_valid(&p))rc=-EINVAL;
             else if(q[10]&&!idle)rc=-EBUSY;
             else{
-                if(q[10])rc=km_nv_rgb_write(q+3);
+                struct fx_saved next=current_settings();next.power=p;next.reverse=q[2];
+                if(q[10])rc=save_settings(&next,&scene);
                 if(!rc){
                     k_spinlock_key_t k=k_spin_lock(&guard);
                     if(power.timeout!=p.timeout||power.standby_pct!=p.standby_pct||
-                       power.down_ms!=p.down_ms||power.up_ms!=p.up_ms)settings_saved=false;
+                       power.down_ms!=p.down_ms||power.up_ms!=p.up_ms||reverse_wave!=(q[2]!=0))settings_saved=false;
                     power=p;reverse_wave=q[2]!=0;if(q[10])settings_saved=true;
                     k_spin_unlock(&guard,k);
                 }
@@ -374,13 +437,78 @@ static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,
     sys_put_le32(UINT32_MAX-pending_dropped<ripple_pool_dropped?UINT32_MAX:pending_dropped+ripple_pool_dropped,out+28);
     k_spin_unlock(&guard,k);return 1;
 }
+static int keypress_api(const uint8_t *q,size_t len,uint8_t out[32],bool available)
+{
+    int rc=0;
+    if(len<3u||q[2]>1u)rc=-EINVAL;
+    else if(q[2]){
+        if(!available)rc=-EBUSY;
+        else if(len<9u)rc=-EINVAL;
+        else{
+            struct fx_keypress_config next={q[3],q[4],q[5],q[6],q[7],q[8]};
+            if(!fx_keypress_valid(&next))rc=-EINVAL;
+            else{
+                k_spinlock_key_t k=k_spin_lock(&guard);
+                if(memcmp(&keypress,&next,sizeof(next)))settings_saved=false;
+                if(keypress.enabled&&!next.enabled){++key_generation;key_pending_count=0;key_active=0;}
+                keypress=next;k_spin_unlock(&guard,k);
+            }
+        }
+    }
+    memset(out,0,32);out[0]='K';out[1]='L';out[2]=1;out[3]=RGB_FX_KEYPRESS;
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    out[4]=keypress.enabled;out[5]=keypress.mode;out[6]=keypress.speed;out[7]=keypress.r;out[8]=keypress.g;out[9]=keypress.b;
+    out[10]=FX_KEYPRESS_PCT;out[11]=key_active;
+    sys_put_le32(UINT32_MAX-key_dropped<key_pool_dropped?UINT32_MAX:key_dropped+key_pool_dropped,out+12);
+    sys_put_le32((uint32_t)rc,out+16);k_spin_unlock(&guard,k);return 1;
+}
+static int settings_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool idle)
+{
+    uint8_t op=len>=3u?q[2]:255u;int rc=0;
+    if(op>2u)rc=-EINVAL;
+    else if(op){
+        if(!available||!idle)rc=-EBUSY;
+        else if(op==1u){
+            struct fx_saved s=current_settings();rc=save_settings(&s,&scene);
+            if(!rc){k_spinlock_key_t k=k_spin_lock(&guard);settings_saved=true;k_spin_unlock(&guard,k);}
+        }else{
+            struct fx_saved s;fx_settings_defaults(&s,&settings_scene);
+            rc=save_settings(&s,&settings_scene);
+            if(!rc){rgb_fx_stop();install_settings(&s,true);}
+        }
+    }
+    memset(out,0,32);out[0]='R';out[1]='L';out[2]=1;out[3]=RGB_FX_SETTINGS;
+    k_spinlock_key_t k=k_spin_lock(&guard);
+    out[4]=rgb_enabled;out[5]=settings_saved;out[6]=config.mode;out[7]=config.scope;out[8]=config.pct;
+    out[9]=config.r;out[10]=config.g;out[11]=config.b;sys_put_le16(config.period,out+12);out[14]=config.fast;out[15]=config.fps;
+    sys_put_le32((uint32_t)rc,out+16);out[20]=op<=2u?op:0;
+    k_spin_unlock(&guard,k);return 1;
+}
+static int pixel_get(const uint8_t *q,size_t len,uint8_t out[32])
+{
+    memset(out,0,32);out[0]='P';out[1]='X';out[2]=1;out[3]=RGB_FX_PIXEL_GET;
+    int rc=0;
+    if(len<5u||!chroma_static_populated(q[2],q[3],q[4]))rc=-EINVAL;
+    else{
+        unsigned int i=q[2],w=q[3]-1u,g=q[4]-1u;
+        k_spinlock_key_t k=k_spin_lock(&guard);
+        struct fx_color v=scene.custom[i][g][w];struct fx_binding b=scene.layout[i][g][w];
+        out[4]=q[2];out[5]=q[3];out[6]=q[4];out[7]=v.r;out[8]=v.g;out[9]=v.b;
+        out[10]=b.valid;out[11]=b.valid==1u?b.r:0;out[12]=b.valid==1u?b.s:0;
+        k_spin_unlock(&guard,k);
+    }
+    sys_put_le32((uint32_t)rc,out+16);return 1;
+}
 int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool can_start)
 {
-    if(!q||!out||len<2u||q[0]!=0xfa||q[1]<RGB_FX_SET||q[1]>RGB_FX_POWER_SET)return -EINVAL;
+    if(!q||!out||len<2u||q[0]!=0xfa||q[1]<RGB_FX_SET||q[1]>RGB_FX_PIXEL_GET)return -EINVAL;
+    if(q[1]==RGB_FX_KEYPRESS)return keypress_api(q,len,out,available);
+    if(q[1]==RGB_FX_SETTINGS)return settings_api(q,len,out,available,can_start);
+    if(q[1]==RGB_FX_PIXEL_GET)return pixel_get(q,len,out);
     if(q[1]>=RGB_FX_POWER_GET)return power_api(q,len,out,available,can_start);
     uint8_t cmd=q[1];int rc=0;bool launch=false;
     if(cmd==RGB_FX_INFO){}
-    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2])rgb_fx_stop();
+    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2]){if(available)rgb_fx_user_off();else rgb_fx_stop();}
     else if(!available)rc=-EBUSY;
     else if(cmd==RGB_FX_SET){
         if(len<12u)rc=-EINVAL;
@@ -395,6 +523,9 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
                         start_session(&next,k_uptime_get());launch=true;
                     }
                 }else if(state!=FX_RUNNING&&state!=FX_STARTING)rc=-EBUSY;
+                if(!rc){
+                    rgb_enabled=true;settings_saved=false;
+                }
                 if(!rc&&!launch){
                     if(next.mode!=config.mode){
                         ++ripple_generation;pending_count=0;pending_dropped=0;
@@ -415,6 +546,7 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
             else if(q[5]==255u&&q[6]==255u)scene.layout[i][g][w]=(struct fx_binding){255u,255u,0u,0u,2u};
             else if(q[5]>=FX_R||q[6]>=FX_S||(q[5]==16u&&q[6]<4u)||q[7]>31u||q[8]>31u)rc=-EINVAL;
             else scene.layout[i][g][w]=(struct fx_binding){q[5],q[6],0u,0u,1u}; /* E9 geometry is immutable */
+            if(!rc)settings_saved=false;
             k_spin_unlock(&guard,k);
         }
     }

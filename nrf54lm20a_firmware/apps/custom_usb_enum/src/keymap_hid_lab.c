@@ -381,7 +381,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);
 #if NRF54LM20A_RGB_LAB
-        if(q[1]>=RGB_INFO&&q[1]<=RGB_FX_POWER_SET)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
+        if(q[1]>=RGB_INFO&&q[1]<=RGB_FX_PIXEL_GET)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
 #endif
         if(dfu_usb_locked()){
             switch(q[1]){
@@ -469,7 +469,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
                     if(!result)result=km_nv_factory(&reset_state);
                     if(!result){keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);km_lab_reset();
 #if NRF54LM20A_RGB_LAB
-                    rgb_fx_load_settings();
+                    rgb_lab_factory_reset();
 #endif
                     }
                 }

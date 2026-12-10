@@ -47,4 +47,18 @@ uint32_t fx_chip_load(const struct fx_image *image,unsigned int chip);
 bool fx_limit_frame(struct fx_image *image);
 void fx_render(struct fx_image *out,const struct fx_scene *scene,
                const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t elapsed);
+/* Overlay is independent of general FX and never changes its phase. */
+#define FX_KEYPRESS_PCT 80u
+#define FX_SETTINGS_BYTES (25u+6u*FX_CHIPS*FX_GROUPS*FX_SWITCHES)
+struct fx_keypress_config {uint8_t enabled,mode,speed,r,g,b;}; /* mode 1 reactive, 2 ripple; speed index 0..4 */
+struct fx_keypress_event {uint32_t at;uint16_t x,y;uint8_t r,s;struct fx_keypress_config cfg;};
+struct fx_keypress_bank {struct fx_keypress_event event[FX_RIPPLE_CAP];unsigned int count;uint32_t dropped;};
+struct fx_saved {struct fx_config general;struct fx_power_config power;struct fx_keypress_config keypress;uint8_t enabled,reverse;};
+bool fx_keypress_valid(const struct fx_keypress_config *cfg);
+void fx_keypress_prune(struct fx_keypress_bank *bank,uint32_t now);
+bool fx_keypress_add(struct fx_keypress_bank *bank,const struct fx_scene *scene,const struct fx_keypress_config *cfg,struct fx_press_event e,uint32_t now);
+void fx_keypress_mix(struct fx_image *out,const struct fx_scene *scene,const struct fx_keypress_bank *bank,uint32_t now);
+void fx_settings_defaults(struct fx_saved *s,struct fx_scene *scene);
+void fx_settings_pack(uint8_t data[FX_SETTINGS_BYTES],const struct fx_saved *s,const struct fx_scene *scene);
+bool fx_settings_unpack(const uint8_t data[FX_SETTINGS_BYTES],struct fx_saved *s,struct fx_scene *scene);
 #endif

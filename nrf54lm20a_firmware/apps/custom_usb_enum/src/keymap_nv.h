@@ -21,6 +21,8 @@ int km_nv_tg_save(void *ctx,const struct km_tg_table *table);
 #if NRF54LM20A_RGB_LAB
 int km_nv_rgb_read(uint8_t data[7]);
 int km_nv_rgb_write(const uint8_t data[7]);
+int km_nv_rgb_full_read(uint8_t *data,size_t n);
+int km_nv_rgb_full_write(const uint8_t *data,size_t n);
 #endif
 #if NRF54LM20A_USB_DFU
 bool km_nv_dfu_ready(void);
