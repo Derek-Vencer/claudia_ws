@@ -12,6 +12,7 @@
 enum fx_mode {FX_OFF,FX_STATIC,FX_BREATH,FX_CYCLE,FX_WAVE,FX_REACTIVE,FX_RIPPLE,FX_CUSTOM};
 struct fx_color {uint8_t r,g,b;};
 struct fx_config {uint8_t mode,scope,pct,r,g,b,fps,fast;uint16_t period;};
+/* E9 overrides trigger only: 0=factory, 1=explicit, 2=disabled.\n * Legacy x/y arguments are accepted but never change physical geometry. */
 struct fx_binding {uint8_t r,s,x,y,valid;};
 struct fx_scene {
     struct fx_color custom[FX_CHIPS][FX_GROUPS][FX_SWITCHES];

@@ -2,6 +2,7 @@
  * the bus or SDB simultaneously. Main loop never waits for I2C or worker. */
 #include "rgb_fx_lab.h"
 #include "rgb_fx.h"
+#include "rgb_physical_map.h"
 #include "chroma.h"
 #include "debug_hid.h"
 #include <errno.h>
@@ -92,6 +93,7 @@ static int bus_clock(bool fast)
 }
 static int start_hw(bool fast)
 {
+    if(!rgb_physical_map_valid())return -EINVAL;
     int rc=gpio_pin_set_dt(&sdb,0);if(rc)return rc;
     k_msleep(10);
     if(atomic_get(&cancelled))return -ECANCELED;
@@ -214,7 +216,10 @@ static void worker(void *a,void *b,void *c)
             if(duration>interval&&overruns<UINT16_MAX)++overruns;
             if(!atomic_get(&cancelled))state=FX_RUNNING;
             k_spin_unlock(&guard,k);
-            if(first)nrf54lm20a_usb_debug_printf("[RGB_FX] READY clock=%u fps=%u frame_ms=%u",fast?400u:100u,cfg.fps,(unsigned int)duration);
+            if(first){
+                nrf54lm20a_usb_debug_printf("[RGB_MAP] id=%s positions=162 defaults=110",rgb_physical_map_id());
+                nrf54lm20a_usb_debug_printf("[RGB_FX] READY clock=%u fps=%u frame_ms=%u",fast?400u:100u,cfg.fps,(unsigned int)duration);
+            }
             first=false;
             if(duration<interval)k_sem_take(&wake,K_MSEC(interval-duration));
             else k_msleep(1); /* do not catch up in a tight loop */
@@ -267,9 +272,9 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
             k_spinlock_key_t k=k_spin_lock(&guard);
             if(state==FX_STOPPING||state==FX_UNSAFE)rc=-EBUSY;
             else if(cmd==RGB_FX_PIXEL)scene.custom[i][g][w]=(struct fx_color){q[5],q[6],q[7]};
-            else if(q[5]==255u&&q[6]==255u)memset(&scene.layout[i][g][w],0,sizeof(struct fx_binding));
-            else if(q[5]>=FX_R||q[6]>=FX_S||q[7]>31u||q[8]>31u)rc=-EINVAL;
-            else scene.layout[i][g][w]=(struct fx_binding){q[5],q[6],q[7],q[8],1};
+            else if(q[5]==255u&&q[6]==255u)scene.layout[i][g][w]=(struct fx_binding){255u,255u,0u,0u,2u};
+            else if(q[5]>=FX_R||q[6]>=FX_S||(q[5]==16u&&q[6]<4u)||q[7]>31u||q[8]>31u)rc=-EINVAL;
+            else scene.layout[i][g][w]=(struct fx_binding){q[5],q[6],0u,0u,1u}; /* E9 geometry is immutable */
             k_spin_unlock(&guard,k);
         }
     }
