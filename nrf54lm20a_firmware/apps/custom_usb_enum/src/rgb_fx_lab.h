@@ -12,6 +12,8 @@
 #define RGB_FX_KEYPRESS 0xecu
 #define RGB_FX_SETTINGS 0xedu
 #define RGB_FX_PIXEL_GET 0xeeu
+#define RGB_FX_DFU_PAUSE 0xefu
+void rgb_fx_reset_notice(void);
 void rgb_fx_user_off(void);
 void rgb_fx_load_settings(void);
 bool rgb_fx_boot(void);

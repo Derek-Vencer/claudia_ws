@@ -17,6 +17,7 @@ static uint32_t test_seq,rotary_pulses,rotary_skips,rotary_drops,rotary_invalid;
 #endif
 #if NRF54LM20A_KEYMAP_STORAGE
 #include "keymap_nv.h"
+#include "factory_hold.h"
 #if NRF54LM20A_USB_DFU
 #include "dfu_usb.h"
 #if NRF54LM20A_RGB_LAB
@@ -55,9 +56,22 @@ static struct km_state reset_state;
 static struct km_macro macro;
 static struct km_modtap modtap;
 static struct km_output physical_output;
+static struct km_factory_hold factory_hold;
+static bool factory_pending;
+static int perform_factory_reset(void);
+static bool factory_allowed(void)
+{
+#if NRF54LM20A_USB_DFU
+    if(dfu_usb_locked())return false;
+#endif
+#if NRF54LM20A_RGB_LAB
+    if(rgb_lab_dfu_paused())return false;
+#endif
+    return true;
+}
 static bool storage_idle(void)
 {
-    if(!armed||failed||raw_any||used||macro.active!=KM_MACRO_IDLE||k_uptime_get()-last_activity<250)return false;
+    if(!armed||failed||factory_pending||raw_any||used||macro.active!=KM_MACRO_IDLE||k_uptime_get()-last_activity<250)return false;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)
         if(keymap.previous.s[s]||debounce.stable.s[s]||debounce.candidate.s[s])return false;
     return true;
@@ -70,6 +84,16 @@ bool km_lab_dfu_idle(void)
 #endif
 void km_lab_storage_service(bool link_idle)
 {
+    if(factory_pending){
+        /* Release reports drain first. The physical chord may remain held:
+         * this dedicated path is not the ordinary all-keys-up write gate. */
+        if(!factory_allowed()){factory_pending=false;km_lab_reset();return;}
+        if(link_idle&&!used){
+            int rc=perform_factory_reset();
+            if(rc){nrf54lm20a_usb_debug_printf("[FACTORY_HOLD] FAIL rc=%d",rc);km_lab_reset();}
+        }
+        return;
+    }
 #if NRF54LM20A_USB_DFU
     if(dfu_usb_locked())return;
 #endif
@@ -107,7 +131,7 @@ void km_lab_reset(void)
     memset(&test_raw,0,sizeof(test_raw));
 #endif
 #if NRF54LM20A_KEYMAP_STORAGE
-    raw_any=true;last_activity=k_uptime_get();
+    raw_any=true;last_activity=k_uptime_get();factory_pending=false;memset(&factory_hold,0,sizeof(factory_hold));
     km_macro_reset(&macro);memset(&physical_output,0,sizeof(physical_output));
     km_mt_reset(&modtap);
 #endif
@@ -131,6 +155,21 @@ static int init_factory_map(struct km_state *k)
 #endif
     return 0;
 }
+#if NRF54LM20A_KEYMAP_STORAGE
+static int perform_factory_reset(void)
+{
+    if(!factory_allowed())return -EBUSY;
+    int rc=init_factory_map(&reset_state);
+    if(!rc)rc=km_nv_factory(&reset_state);
+    if(!rc){
+        keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);km_lab_reset();
+#if NRF54LM20A_RGB_LAB
+        rgb_lab_factory_reset();
+#endif
+    }
+    return rc;
+}
+#endif
 int km_lab_init(void)
 {
     int rc=km_selftest();if(rc)return -EINVAL;
@@ -193,6 +232,7 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
     raw_any=false;
     for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s)if(f->s[s])raw_any=true;
     if(raw_any)last_activity=k_uptime_get();
+    if(factory_pending)return;
 #endif
     if(failed)return;
     if(!armed){
@@ -209,6 +249,26 @@ void km_lab_frame(const struct nrf54lm20a_matrix_frame *f,uint32_t now_us)
 #endif
     int rc=nrf54lm20a_debounce_update(&debounce,f,now_us);
     if(rc<0){km_lab_fault(rc);return;}
+#if NRF54LM20A_KEYMAP_STORAGE
+    /* Tracked T1/T2 US physical coordinates: Esc R0/S0, Fn R8/S5.
+     * Require raw and debounced pair, no unrelated physical switch held.
+     * The check executes on unchanged frames too, before the early return. */
+    bool pair=(debounce.stable.s[0]&BIT(0))&&(debounce.stable.s[5]&BIT(8))&&
+              (f->s[0]&BIT(0))&&(f->s[5]&BIT(8));
+    bool only=pair;
+    for(unsigned int s=0;s<NRF54LM20A_MATRIX_S;++s){
+        uint32_t want=s==0u?BIT(0):s==5u?BIT(8):0u;
+        if(f->s[s]!=want||debounce.stable.s[s]!=want)only=false;
+    }
+    if(km_factory_hold_update(&factory_hold,pair,only&&factory_allowed(),k_uptime_get_32())){
+        /* Freeze further input and cancel runtime actions; queue releases.
+         * Reset is committed once by the storage service after HID drains. */
+        factory_pending=true;armed=false;
+        km_macro_reset(&macro);km_mt_reset(&modtap);memset(&physical_output,0,sizeof(physical_output));
+        clear_reports();
+        return;
+    }
+#endif
 #if NRF54LM20A_RGB_LAB
     rgb_fx_keys(debounce.stable.s);
 #endif
@@ -381,7 +441,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);
 #if NRF54LM20A_RGB_LAB
-        if(q[1]>=RGB_INFO&&q[1]<=RGB_FX_PIXEL_GET)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
+        if(q[1]>=RGB_INFO&&q[1]<=RGB_FX_DFU_PAUSE)return rgb_lab_api(q,len,out,km_lab_dfu_idle(),dfu_usb_locked());
 #endif
         if(dfu_usb_locked()){
             switch(q[1]){
@@ -464,15 +524,7 @@ int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
             int result=-EINVAL;
             if(len>=5&&q[2]=='N'&&q[3]=='V'&&q[4]==1){
                 result=-EBUSY;
-                if(storage_idle()){
-                    result=init_factory_map(&reset_state);
-                    if(!result)result=km_nv_factory(&reset_state);
-                    if(!result){keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);km_lab_reset();
-#if NRF54LM20A_RGB_LAB
-                    rgb_lab_factory_reset();
-#endif
-                    }
-                }
+                if(storage_idle()&&factory_allowed())result=perform_factory_reset();
             }
             km_nv_reply(&keymap,result,out);
             return 1;

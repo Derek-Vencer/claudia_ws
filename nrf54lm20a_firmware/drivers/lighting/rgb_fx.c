@@ -4,7 +4,7 @@
 #include <string.h>
 bool fx_config_valid(const struct fx_config *c)
 {
-    return c&&c->mode>=FX_STATIC&&c->mode<=FX_CUSTOM&&c->scope&&
+    return c&&c->mode<=FX_CUSTOM&&c->scope&&
         !(c->scope&~CHROMA_STATIC_SCOPE_ALL)&&c->pct<=CHROMA_STATIC_MAX_PERCENT&&
         c->fps>=1u&&c->fps<=30u&&c->fast<=1u&&c->period>=250u&&c->period<=10000u;
 }
@@ -152,7 +152,7 @@ bool fx_limit_frame(struct fx_image *image)
 void fx_render_phase(struct fx_image *out,const struct fx_scene *scene,
                const struct fx_ripple_bank *bank,const struct fx_config *c,uint32_t now,uint32_t phase_q32,uint16_t pct_q8)
 {
-    memset(out,0,sizeof(*out));if(!scene||!fx_config_valid(c))return;
+    memset(out,0,sizeof(*out));if(!scene||!fx_config_valid(c)||c->mode==FX_OFF)return;
     if(pct_q8>FX_PCT_Q8_MAX)pct_q8=FX_PCT_Q8_MAX;
     unsigned int phase=(unsigned int)(((uint64_t)phase_q32*1536u)>>32);
     for(unsigned int i=0;i<FX_CHIPS;++i)for(unsigned int g=0;g<FX_GROUPS;++g)

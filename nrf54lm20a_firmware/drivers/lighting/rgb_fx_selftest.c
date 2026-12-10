@@ -148,7 +148,7 @@ int main(void)
     fx_keypress_prune(&keys,4499);CHECK(keys.count==1);fx_keypress_prune(&keys,4500);CHECK(!keys.count);
     for(unsigned int j=0;j<FX_RIPPLE_CAP;++j)CHECK(fx_keypress_add(&keys,&clean,&settings.keypress,(struct fx_press_event){5000+j,origin->r,origin->s},5200));
     CHECK(!fx_keypress_add(&keys,&clean,&settings.keypress,(struct fx_press_event){5201,origin->r,origin->s},5201)&&keys.dropped==1&&keys.event[0].at==5000);
-    for(unsigned int mode=FX_STATIC;mode<=FX_CUSTOM;++mode){
+    for(unsigned int mode=FX_OFF;mode<=FX_CUSTOM;++mode){
         settings.general.mode=(uint8_t)mode;fx_render_phase(&image,&clean,&waves,&settings.general,5200,1234567,20480);
         fx_keypress_mix(&image,&clean,&keys,5200);fx_limit_frame(&image);
         CHECK(fx_chip_load(&image,0)+fx_chip_load(&image,1)+fx_chip_load(&image,2)<=CHROMA_LED_LOAD_LIMIT&&nonzero()!=9999);
@@ -158,6 +158,18 @@ int main(void)
     fx_settings_pack(record,&settings,&clean);CHECK(fx_settings_unpack(record,&decoded,&loaded));
     CHECK(!decoded.enabled&&decoded.reverse&&decoded.power.timeout==123&&decoded.keypress.mode==2&&!decoded.keypress.enabled&&decoded.keypress.r==17);
     CHECK(loaded.custom[oi][og][ow].g==45&&loaded.layout[oi][og][ow].valid==1);
+    settings.general.mode=FX_OFF;settings.enabled=1;settings.keypress.enabled=1;
+    fx_settings_pack(record,&settings,&clean);CHECK(fx_settings_unpack(record,&decoded,&loaded));
+    CHECK(decoded.enabled&&decoded.general.mode==FX_OFF&&decoded.keypress.enabled);
+    fx_render_phase(&image,&loaded,&waves,&decoded.general,5200,1234567,20480);CHECK(nonzero()==0);
+    memset(&keys,0,sizeof(keys));decoded.keypress=(struct fx_keypress_config){1,1,2,255,255,255};
+    CHECK(fx_keypress_add(&keys,&loaded,&decoded.keypress,(struct fx_press_event){5200,origin->r,origin->s},5200));
+    fx_keypress_mix(&image,&loaded,&keys,5200);CHECK(nonzero()>=1&&image.row[oi][3u*og][col]==204);
+    fx_keypress_prune(&keys,5850);fx_render_phase(&image,&loaded,&waves,&decoded.general,5850,1234567,20480);
+    fx_keypress_mix(&image,&loaded,&keys,5850);CHECK(nonzero()==0);
+    decoded.general.mode=FX_WAVE;fx_render_phase(&base,&loaded,&waves,&decoded.general,6000,1234567,20480);
+    decoded.keypress.speed=4;fx_render_phase(&image,&loaded,&waves,&decoded.general,6000,1234567,20480);CHECK(!memcmp(&base,&image,sizeof(base)));
+    puts("[RGB_INDEPENDENT_SELFTEST] PASS main OFF, overlay only, expiry, saved OFF, independent speed");
     record[21]=5;CHECK(!fx_settings_unpack(record,&decoded,&loaded));
     fx_settings_defaults(&decoded,&loaded);CHECK(decoded.enabled&&decoded.general.mode==FX_WAVE&&decoded.power.timeout==60&&decoded.keypress.mode==1&&loaded.layout[oi][og][ow].valid==0&&!loaded.custom[oi][og][ow].g);
     puts("[RGB_DUAL_SELFTEST] PASS independent events, fixed 80%, speed, MAX blend, all modes, overload, settings roundtrip/defaults");

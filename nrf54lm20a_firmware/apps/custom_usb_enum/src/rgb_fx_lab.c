@@ -48,7 +48,7 @@ static struct fx_keypress_config keypress={1,1,2,255,255,255};
 static unsigned int key_pending_count;
 static uint32_t key_generation,key_dropped,key_pool_dropped;
 static uint8_t key_active;
-static bool rgb_enabled=true;
+static bool rgb_enabled=true,factory_notice;
 static struct fx_scene settings_scene;
 static uint8_t settings_data[FX_SETTINGS_BYTES];
 static bool clock_fast;
@@ -137,10 +137,15 @@ void rgb_fx_stop(void)
     k_spin_unlock(&guard,k);
     if(active)k_sem_give(&wake);
 }
+void rgb_fx_reset_notice(void)
+{
+    k_spinlock_key_t k=k_spin_lock(&guard);factory_notice=true;k_spin_unlock(&guard,k);
+}
 void rgb_fx_user_off(void)
 {
     k_spinlock_key_t k=k_spin_lock(&guard);
     if(rgb_enabled){rgb_enabled=false;settings_saved=false;}
+    factory_notice=false;
     k_spin_unlock(&guard,k);
     rgb_fx_stop();
 }
@@ -303,12 +308,14 @@ static void worker(void *a,void *b,void *c)
         k_sem_take(&wake,K_FOREVER);
         k_spinlock_key_t k=k_spin_lock(&guard);
         bool active=state==FX_STARTING||state==FX_STOPPING;
-        bool fast=config.fast!=0;k_spin_unlock(&guard,k);
+        bool fast=config.fast!=0,notice=active&&factory_notice;
+        if(active)factory_notice=false;
+        k_spin_unlock(&guard,k);
         if(!active)continue;
         int rc=atomic_get(&cancelled)?-ECANCELED:start_hw(fast);
         if(rc){safe_off(rc);continue;}
         uint32_t phase=0,phase_at=k_uptime_get_32(),wave_gen=UINT32_MAX,key_gen=UINT32_MAX;
-        uint32_t stats_at=phase_at,stat_count=0,stat_ms=0,stat_max=0;
+        uint32_t stats_at=phase_at,stat_count=0,stat_ms=0,stat_max=0,notice_at=phase_at;
         unsigned int old_period=8000,old_mode=FX_OFF,old_fps=0,frac=0;
         bool old_reverse=false,first=true;
         int64_t due=k_uptime_get();
@@ -336,8 +343,8 @@ static void worker(void *a,void *b,void *c)
             else phase=fx_phase_step(phase,now-phase_at,old_period,old_mode==FX_WAVE&&old_reverse);
             phase_at=now;old_period=cfg.period;old_mode=cfg.mode;old_reverse=reverse;
             bool standby=p.timeout&&k_uptime_get()-activity>=(int64_t)p.timeout*1000;
-            uint16_t normal=(uint16_t)cfg.pct*256u;
-            uint16_t target=standby?(uint16_t)MIN(cfg.pct,p.standby_pct)*256u:normal;
+            uint16_t normal=cfg.mode==FX_OFF?0:(uint16_t)cfg.pct*256u;
+            uint16_t target=standby?MIN(normal,(uint16_t)p.standby_pct*256u):normal;
             if(first)fade=(struct fx_fade){target,target,now,0};
             else fx_fade_target(&fade,target,target<fx_fade_value(&fade,now)?p.down_ms:p.up_ms,now);
             uint16_t effective=fx_fade_value(&fade,now);
@@ -352,10 +359,20 @@ static void worker(void *a,void *b,void *c)
             fx_keypress_prune(&key_bank,now);
             if(key_on)for(unsigned int i=0;i<key_events;++i)
                 (void)fx_keypress_add(&key_bank,&snapshot,&key_batch[i].cfg,key_batch[i].press,now);
-            fx_render_phase(&desired,&snapshot,&ripples,&cfg,now,phase,effective);
-            /* Full 80% overlay is independent of general standby fade.
-             * The only outgoing image is the combined MAX-blended frame. */
-            if(key_on)fx_keypress_mix(&desired,&snapshot,&key_bank,now);
+            /* Three short white pulses only after successful factory reset,
+             * with the same final aggregate current limiter as ordinary FX. */
+            uint32_t notice_age=now-notice_at;
+            if(notice&&notice_age<1200u){
+                struct fx_config white={FX_STATIC,7,80,255,255,255,cfg.fps,cfg.fast,8000};
+                fx_render_phase(&desired,&snapshot,&ripples,&white,now,0,
+                    notice_age%400u<200u?80u*256u:0);
+            }else{
+                if(notice){notice=false;phase=0;phase_at=now;}
+                fx_render_phase(&desired,&snapshot,&ripples,&cfg,now,phase,cfg.mode==FX_OFF?0:effective);
+                /* Overlay remains independently live when background is OFF.
+                 * Keypress speed is captured per event; it never changes cfg. */
+                if(key_on)fx_keypress_mix(&desired,&snapshot,&key_bank,now);
+            }
             bool limited=fx_limit_frame(&desired);
             rc=flush(first);if(rc)break;
             int64_t duration=k_uptime_get()-begin;
@@ -508,7 +525,9 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
     if(q[1]>=RGB_FX_POWER_GET)return power_api(q,len,out,available,can_start);
     uint8_t cmd=q[1];int rc=0;bool launch=false;
     if(cmd==RGB_FX_INFO){}
-    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2]){if(available)rgb_fx_user_off();else rgb_fx_stop();}
+    /* Preserve the old short/zero-padded E6 OFF request as master stop.
+     * A complete validated mode-0 configuration is now background OFF only. */
+    else if(cmd==RGB_FX_SET&&len>=3u&&!q[2]&&(len<12u||!q[3])){if(available)rgb_fx_user_off();else rgb_fx_stop();}
     else if(!available)rc=-EBUSY;
     else if(cmd==RGB_FX_SET){
         if(len<12u)rc=-EINVAL;
