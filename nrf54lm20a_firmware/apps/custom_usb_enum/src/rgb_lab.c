@@ -135,8 +135,10 @@ static void frame_complete(void)
 }
 void rgb_lab_service(bool link,bool idle,bool locked)
 {
+    bool link_lost=link_up&&!link;
     link_up=link;
     if(!ready)return;
+    if(link_lost&&profile_pending){boot_pending=false;profile_pending=false;}
     /* An explicit temporary DFU pause is not a user OFF and never saves.
      * Link loss/suspend remains fail-dark and cancels the pending resume. */
     if(!link&&dfu_paused){dfu_paused=false;dfu_resume_pending=false;boot_pending=false;profile_pending=false;}
@@ -275,10 +277,12 @@ int rgb_lab_api(const uint8_t *q,size_t len,uint8_t out[32],bool idle,bool locke
         return result;
     }
     if(q[1]>=RGB_FX_SET){
-        if(q[1]==RGB_FX_SET&&!locked&&!dfu_paused&&rgb_fx_profile_guard(q,len)){boot_pending=false;profile_pending=false;}
-        return rgb_fx_api(q,len,out,ready&&link_up&&!locked&&!dfu_paused,idle&&rgb_lab_quiet());
+        int result=rgb_fx_api(q,len,out,ready&&link_up&&!locked&&!dfu_paused,idle&&rgb_lab_quiet());
+        /* A rejected or stale command must not cancel a queued profile start. */
+        if(q[1]==RGB_FX_SET&&result==1&&!sys_get_le32(out+16)){boot_pending=false;profile_pending=false;}
+        return result;
     }
-    if(q[1]!=RGB_INFO&&!locked&&!dfu_paused&&(q[1]!=RGB_OFF||rgb_fx_profile_guard(q,len)||!q[30])){boot_pending=false;profile_pending=false;}
+    if(q[1]!=RGB_INFO&&!locked&&!dfu_paused&&(q[1]!=RGB_OFF||rgb_fx_profile_guard(q,len)||len<32u||q[30]!=0xa9u)){boot_pending=false;profile_pending=false;}
     int rc=0;uint8_t cmd=q[1];
     if(cmd==RGB_INFO){}
     else if(cmd==RGB_OFF){

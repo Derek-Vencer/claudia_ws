@@ -89,7 +89,8 @@ static bool same_power(const struct fx_power_config *a,const struct fx_power_con
 }
 static int save_shared(const struct fx_power_config *p)
 {
-    if(shared_saved&&same_power(p,&power))return 0;
+    /* Always establish v29 shared record on explicit Save, even if a
+     * legacy v26 epoch-zero power record supplied the identical value. */
     uint8_t d[7];sys_put_le16(p->timeout,d);d[2]=p->standby_pct;
     sys_put_le16(p->down_ms,d+3);sys_put_le16(p->up_ms,d+5);
     return km_nv_rgb_shared_write(d);
@@ -105,6 +106,7 @@ static int save_settings(const struct fx_saved *s,const struct fx_scene *custom)
      * Save current profile plus shared standby; never write on switching. */
     int rc=save_shared(&s->power);
     if(rc)return rc;
+    shared_saved=true;
     fx_settings_pack(settings_data,s,custom);
     rc=km_nv_rgb_profile_write(profiles.active,settings_data,sizeof(settings_data));
     return rc;
@@ -512,14 +514,18 @@ static int power_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,
             if(!fx_power_valid(&p))rc=-EINVAL;
             else if(q[10]&&!idle)rc=-EBUSY;
             else{
-                struct fx_saved next=current_settings();next.power=p;next.reverse=q[2];
-                if(q[10])rc=save_settings(&next,&scene);
-                if(!rc){
-                    k_spinlock_key_t k=k_spin_lock(&guard);
-                    if(!same_power(&power,&p))shared_saved=false;
-                    if(reverse_wave!=(q[2]!=0))settings_saved=false;
-                    power=p;reverse_wave=q[2]!=0;if(q[10]){settings_saved=true;shared_saved=true;}
-                    k_spin_unlock(&guard,k);
+                /* Apply first, then explicitly save. If either independent
+                 * write fails, keep the requested RAM values and report rc;
+                 * shared_saved reflects the completed shared write. */
+                k_spinlock_key_t k=k_spin_lock(&guard);
+                if(!same_power(&power,&p))shared_saved=false;
+                if(reverse_wave!=(q[2]!=0))settings_saved=false;
+                power=p;reverse_wave=q[2]!=0;
+                k_spin_unlock(&guard,k);
+                if(q[10]){
+                    struct fx_saved next=current_settings();
+                    rc=save_settings(&next,&scene);
+                    if(!rc)settings_saved=true;
                 }
             }
         }
