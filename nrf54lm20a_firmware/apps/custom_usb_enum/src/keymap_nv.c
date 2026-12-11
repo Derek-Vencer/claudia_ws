@@ -1,4 +1,5 @@
 #include "keymap_nv.h"
+#include "nkro_policy.h"
 #include "debug_hid.h"
 #if NRF54LM20A_RGB_LAB
 #include "rgb_fx.h"
@@ -23,6 +24,7 @@ static struct km_state *rgb_nv_owner;
 #define MACRO_ID(i) (UINT32_C(0x4d410001)+(i))
 #define MT_ID UINT32_C(0x4d540001)
 #define TG_ID UINT32_C(0x54470001)
+#define NKRO_ID UINT32_C(0x4e4b0001)
 #define NV_PART DT_NODELABEL(storage_partition)
 BUILD_ASSERT(DT_SAME_NODE(DT_PARENT(DT_PARENT(NV_PART)),DT_NODELABEL(cpuapp_rram)));
 BUILD_ASSERT(PARTITION_OFFSET(storage_partition)==0x1f4000u);
@@ -87,6 +89,43 @@ static int ensure_epoch(struct km_state *k)
         if(rc){k->macro_epoch=0;return rc;}
         max_epoch=k->macro_epoch;
     }
+    return 0;
+}
+/* Six-byte version/epoch/preference record. Separate from keymap profiles
+ * and RGB; factory epoch invalidates it without extra writes on reset. */
+int km_nv_nkro_load(const struct km_state *k,bool *enabled)
+{
+    if(!k||!enabled)return -EINVAL;
+    *enabled=true;
+    if(!store.ready||store.blocked)return -EIO;
+    _Alignas(16) uint8_t record[NKRO_NV_BYTES];
+    ssize_t len=zms_get_data_length(&fs,NKRO_ID);
+    if(len==-ENOENT)return 0;
+    if(len!=(ssize_t)sizeof(record))return len<0?(int)len:-EINVAL;
+    if(zms_read(&fs,NKRO_ID,record,sizeof(record))!=len)return -EIO;
+    uint32_t gen;bool value;
+    int rc=nkro_nv_decode(record,&gen,&value);
+    if(rc)return rc;
+    if(gen>max_epoch)max_epoch=gen;
+    if(k->macro_epoch&&k->macro_epoch==gen)*enabled=value;
+    return 0;
+}
+int km_nv_nkro_save(struct km_state *k,bool enabled)
+{
+    if(!k||!store.ready||store.blocked||store.error)return -EIO;
+    if(store.dirty)return -EBUSY;
+#if NRF54LM20A_USB_DFU
+    if(dfu_usb_locked())return -EBUSY;
+#endif
+    int rc=ensure_epoch(k);if(rc)return rc;
+    _Alignas(16) uint8_t record[NKRO_NV_BYTES],check[NKRO_NV_BYTES];
+    nkro_nv_encode(record,k->macro_epoch,enabled);
+    ssize_t len=zms_write(&fs,NKRO_ID,record,sizeof(record));
+    if(len<0)return (int)len;
+    if(len&&len!=(ssize_t)sizeof(record))return -EIO;
+    if(zms_get_data_length(&fs,NKRO_ID)!=(ssize_t)sizeof(record)||
+       zms_read(&fs,NKRO_ID,check,sizeof(check))!=(ssize_t)sizeof(check)||
+       memcmp(record,check,sizeof(record)))return -EIO;
     return 0;
 }
 int km_nv_macro_save(void *ctx,unsigned int i,const struct km_macro_slot *slot)

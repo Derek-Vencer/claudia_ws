@@ -103,3 +103,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Per-profile RGB settings v0.2.5.29](docs/RGB_PROFILE_V02529.md) (bench; Test App v0.1.24).
 
 - [Profile Apply persistence and USB resume v0.2.5.30](docs/RGB_RESUME_V02530.md) (bench; Test App v0.1.26).
+
+- [Global NKRO / 6KRO and BIOS Boot Keyboard v0.2.5.31](docs/NKRO_BOOT_V02531.md) (bench; Test App v0.1.27).

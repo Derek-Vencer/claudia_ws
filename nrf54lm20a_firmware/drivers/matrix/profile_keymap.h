@@ -15,6 +15,7 @@
 #define KM_PROFILE_NEXT 0x3000u
 #define KM_PROFILE_SELECT(n) (0x3000u | (n))
 #define KM_LOCAL(n) (0x4000u | (n))
+#define KM_NKRO_TOGGLE KM_LOCAL(0x13u) /* device-wide preference, not a USB usage */
 #define KM_MACRO(n) (0x5000u | (n))
 #define KM_IS_MACRO(a) ((a)>=KM_MACRO(1)&&(a)<=KM_MACRO(10))
 typedef uint16_t km_action;

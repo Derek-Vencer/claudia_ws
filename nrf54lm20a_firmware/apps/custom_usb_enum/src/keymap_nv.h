@@ -7,6 +7,8 @@
 #define KM_NV_FACTORY_RESET 0x03u
 void km_nv_init(struct km_state *k);
 void km_nv_changed(void);
+int km_nv_nkro_load(const struct km_state *k,bool *enabled);
+int km_nv_nkro_save(struct km_state *k,bool enabled);
 void km_nv_service(const struct km_state *k,bool idle);
 int km_nv_factory(struct km_state *defaults);
 void km_nv_macro_load(struct km_state *k,struct km_macro *m);

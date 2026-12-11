@@ -154,6 +154,9 @@ static void iface_ready(const struct device *dev, bool active)
     atomic_clear(&idle_ms);
 #if NRF54LM20A_KEYMAP_HID
     atomic_clear(&media_idle_ms);
+    /* Zephyr selects Report Protocol on a new HID class enable. Suspend
+     * and resume do not change the negotiated protocol. */
+    (void)km_lab_set_boot_protocol(false);
 #endif
     atomic_inc(&epoch);
     printk("[USB] HID interface ready=%d\n", (int)active);
@@ -175,7 +178,11 @@ static int get_report(const struct device *dev, uint8_t type, uint8_t id,
 #if NRF54LM20A_KEYMAP_HID
     if (!buf) return -ENOTSUP;
     if(type==HID_REPORT_TYPE_INPUT)return km_lab_get(id,len,buf);
-    if(type==HID_REPORT_TYPE_OUTPUT && id==1 && len>=2){buf[0]=1;buf[1]=(uint8_t)atomic_get(&leds);return 2;}
+    if(type==HID_REPORT_TYPE_OUTPUT){
+        if(km_lab_boot_protocol()){
+            if(id==0u&&len>=1u){buf[0]=(uint8_t)atomic_get(&leds);return 1;}
+        }else if(id==1u&&len>=2u){buf[0]=1;buf[1]=(uint8_t)atomic_get(&leds);return 2;}
+    }
     return -ENOTSUP;
 #else
     if (id || !buf) return -ENOTSUP;
@@ -198,15 +205,15 @@ static int set_report(const struct device *dev, uint8_t type, uint8_t id,
     if (type != HID_REPORT_TYPE_OUTPUT || !buf) return -ENOTSUP;
     uint8_t led_value;
 #if NRF54LM20A_KEYMAP_HID
-    if (id != 1) return -ENOTSUP;
-    /* The callback pointer is const; read the payload without advancing it.
-     * Accept the LED byte or a report-ID-prefixed LED byte. */
-    if (len == 1) {
-        led_value = buf[0];
-    } else if (len == 2 && buf[0] == 1) {
-        led_value = buf[1];
-    } else {
-        return -ENOTSUP;
+    if(km_lab_boot_protocol()){
+        if(id!=0u||len!=1u)return -ENOTSUP;
+        led_value=buf[0];
+    }else{
+        if (id != 1) return -ENOTSUP;
+        /* Accept payload-only or ID-prefixed Report Protocol LED byte. */
+        if (len == 1) led_value=buf[0];
+        else if (len == 2 && buf[0] == 1) led_value=buf[1];
+        else return -ENOTSUP;
     }
 #else
     if (id || len != 1) return -ENOTSUP;
@@ -221,15 +228,42 @@ static void set_idle(const struct device *dev, uint8_t id, uint32_t ms)
 {
     ARG_UNUSED(dev);
 #if NRF54LM20A_KEYMAP_HID
-    if(!id || id==1)atomic_set(&idle_ms,(atomic_val_t)ms);
-    if(!id || id==2)atomic_set(&media_idle_ms,(atomic_val_t)ms);
+    if(km_lab_boot_protocol()){
+        if(!id)atomic_set(&idle_ms,(atomic_val_t)ms);
+    }else{
+        if(!id || id==1)atomic_set(&idle_ms,(atomic_val_t)ms);
+        if(!id || id==2)atomic_set(&media_idle_ms,(atomic_val_t)ms);
+    }
 #else
     if (!id) atomic_set(&idle_ms, (atomic_val_t)ms);
 #endif
 }
+#if NRF54LM20A_KEYMAP_HID
+static uint32_t get_idle(const struct device *dev,uint8_t id)
+{
+    ARG_UNUSED(dev);
+    if(km_lab_boot_protocol())return id==0u?(uint32_t)atomic_get(&idle_ms):0u;
+    return id==2u?(uint32_t)atomic_get(&media_idle_ms):
+        (id==0u||id==1u)?(uint32_t)atomic_get(&idle_ms):0u;
+}
+static void set_protocol(const struct device *dev,uint8_t proto)
+{
+    ARG_UNUSED(dev);
+    if(proto>1u)return;
+    if(km_lab_set_boot_protocol(proto==0u)){
+        /* No I2C, queue or RRAM access in the USB callback. Existing epoch
+         * reset drains the prior reports and rearms after key release. */
+        atomic_inc(&epoch);
+        printk("[HID] protocol=%s\n",proto?"REPORT":"BOOT");
+    }
+}
+#endif
 static const struct hid_device_ops ops = {
     .iface_ready = iface_ready, .get_report = get_report,
     .set_report = set_report, .set_idle = set_idle, .input_report_done = input_done,
+#if NRF54LM20A_KEYMAP_HID
+    .get_idle = get_idle, .set_protocol = set_protocol,
+#endif
 };
 
 static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const msg)
@@ -473,18 +507,30 @@ int main(void)
         if(atomic_get(&enabled)&&atomic_get(&ready)&&atomic_get(&configuration)&&
            !atomic_get(&fault)&&!usbd_is_suspended(&enum_usbd)&&atomic_cas(&busy,0,1)){
             atomic_val_t ki=atomic_get(&idle_ms),mi=atomic_get(&media_idle_ms);
+            bool boot=km_lab_boot_protocol();
             unsigned int n=km_lab_peek(release_report);
             if(!n && ki>0 && now-last_k>=ki){km_lab_idle(1);n=km_lab_peek(release_report);}
-            if(!n && mi>0 && now-last_m>=mi){km_lab_idle(2);n=km_lab_peek(release_report);}
+            if(!n && !boot && mi>0 && now-last_m>=mi){km_lab_idle(2);n=km_lab_peek(release_report);}
             if(!n||atomic_get(&epoch)!=current||!atomic_get(&ready)){
                 atomic_clear(&busy);
             }else{
-                unsigned int id=release_report[0];
-                rc=hid_device_submit_report(hid_dev,n,release_report);
-                if(rc){atomic_clear(&busy);atomic_inc(&rejected);}
-                else{
-                    atomic_inc(&submitted);km_lab_sent();
-                    if(id==1)last_k=now;else last_m=now;
+                unsigned int id=release_report[0]; /* canonical report ID */
+                unsigned int wire_n=km_lab_format_report(release_report,n,boot);
+                /* Recheck after formatting; never reuse an in-flight buffer
+                 * until its completion callback. */
+                if(atomic_get(&epoch)!=current||km_lab_boot_protocol()!=boot||
+                   !atomic_get(&ready)||usbd_is_suspended(&enum_usbd)){
+                    atomic_clear(&busy);
+                }else if(!wire_n){
+                    /* Consumer reports are not part of Boot Protocol. */
+                    km_lab_sent();atomic_clear(&busy);
+                }else{
+                    rc=hid_device_submit_report(hid_dev,wire_n,release_report);
+                    if(rc){atomic_clear(&busy);atomic_inc(&rejected);}
+                    else{
+                        atomic_inc(&submitted);km_lab_sent();
+                        if(id==1)last_k=now;else last_m=now;
+                    }
                 }
             }
         }

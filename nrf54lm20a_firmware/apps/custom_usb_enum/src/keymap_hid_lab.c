@@ -1,6 +1,9 @@
 #include "keymap_hid_lab.h"
 #include "profile_keymap.h"
 #include "hid_report.h"
+#include "hid_wire.h"
+#include "nkro_policy.h"
+#include <zephyr/sys/atomic.h>
 #include "debug_hid.h"
 #include <errno.h>
 #include <string.h>
@@ -49,6 +52,23 @@ static unsigned int head,used;
 static struct km_state keymap;
 static struct nrf54lm20a_debounce debounce;
 static bool armed,failed;
+/* Main loop stores canonical bitmap reports; only final HID wire format
+ * depends on negotiated protocol and durable NKRO preference. */
+static atomic_t wire_boot,wire_transition,wire_nkro=ATOMIC_INIT(1);
+BUILD_ASSERT(KM_KBD_REPORT_SIZE==KM_WIRE_REPORT_BYTES);
+BUILD_ASSERT(KM_BOOT_REPORT_SIZE==KM_WIRE_BOOT_BYTES);
+BUILD_ASSERT(KM_MEDIA_REPORT_SIZE==KM_WIRE_MEDIA_BYTES);
+bool km_lab_boot_protocol(void){return atomic_get(&wire_boot)!=0;}
+bool km_lab_set_boot_protocol(bool boot)
+{
+    bool changed=(atomic_get(&wire_boot)!=0)!=boot;
+    if(changed){atomic_set(&wire_transition,1);atomic_set(&wire_boot,boot);}
+    return changed;
+}
+unsigned int km_lab_format_report(uint8_t *out,unsigned int n,bool boot)
+{
+    return km_wire_format(out,n,out,boot,atomic_get(&wire_nkro)!=0);
+}
 #if NRF54LM20A_KEYMAP_STORAGE
 static bool raw_any=true;
 static int64_t last_activity;
@@ -58,6 +78,7 @@ static struct km_modtap modtap;
 static struct km_output physical_output;
 static struct km_factory_hold factory_hold;
 static bool factory_pending;
+static struct nkro_policy nkro;
 static int perform_factory_reset(void);
 static bool factory_allowed(void)
 {
@@ -79,7 +100,7 @@ static bool storage_idle(void)
 #if NRF54LM20A_USB_DFU
 bool km_lab_dfu_idle(void)
 {
-    return storage_idle()&&macro.editing==KM_MACRO_IDLE&&!km_tg_active(&modtap.toggle);
+    return storage_idle()&&!nkro.pending&&macro.editing==KM_MACRO_IDLE&&!km_tg_active(&modtap.toggle);
 }
 #endif
 void km_lab_storage_service(bool link_idle)
@@ -98,7 +119,20 @@ void km_lab_storage_service(bool link_idle)
 #if NRF54LM20A_USB_DFU
     if(dfu_usb_locked())return;
 #endif
-    km_nv_service(&keymap,link_idle&&storage_idle());
+    bool idle=link_idle&&storage_idle();
+    km_nv_service(&keymap,idle);
+    /* Persist and commit only after releases (including outstanding HID
+     * transfer), no macro editor or latch, and the existing keymap save gate.
+     * A request accepted before DFU pause can finish before transfer begins. */
+    if(nkro.pending&&idle&&macro.editing==KM_MACRO_IDLE&&!km_tg_active(&modtap.toggle)){
+        int rc=km_nv_nkro_save(&keymap,nkro.target);
+        nkro_policy_complete(&nkro,rc);
+        if(rc!=-EBUSY){
+            if(!rc)atomic_set(&wire_nkro,nkro.enabled);
+            nrf54lm20a_usb_debug_printf("[NKRO] enabled=%u saved=%u rc=%d",
+                (unsigned int)nkro.enabled,(unsigned int)nkro.saved,rc);
+        }
+    }
 }
 #endif
 static int reason;
@@ -142,6 +176,7 @@ void km_lab_reset(void)
     armed=false;failed=false;reason=0;clear_reports();
     k_spinlock_key_t l=k_spin_lock(&sent_lock);
     memcpy(sent_k,wanted_k,sizeof(sent_k));memcpy(sent_m,wanted_m,sizeof(sent_m));
+    atomic_clear(&wire_transition);
     k_spin_unlock(&sent_lock,l);
 }
 /* Both blank-storage boot and explicit factory reset validate the same
@@ -163,7 +198,8 @@ static int perform_factory_reset(void)
     int rc=init_factory_map(&reset_state);
     if(!rc)rc=km_nv_factory(&reset_state);
     if(!rc){
-        keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);km_lab_reset();
+        keymap=reset_state;km_macro_init(&macro);km_mt_init(&modtap);
+        nkro_policy_init(&nkro,true,0);atomic_set(&wire_nkro,1);km_lab_reset();
 #if NRF54LM20A_RGB_LAB
         rgb_lab_factory_reset();
 #endif
@@ -182,6 +218,8 @@ int km_lab_init(void)
     km_macro_init(&macro);km_nv_macro_load(&keymap,&macro);
     km_mt_init(&modtap);km_nv_mt_load(&keymap,&modtap);
     km_nv_tg_load(&keymap,&modtap.toggle);
+    bool on=true;int nv_rc=km_nv_nkro_load(&keymap,&on);
+    nkro_policy_init(&nkro,on,nv_rc);atomic_set(&wire_nkro,on);
 #endif
     km_lab_reset();return 0;
 }
@@ -216,6 +254,10 @@ static void edge(unsigned int r,unsigned int s,bool down,km_action a,unsigned in
         down?"PRESS":"RELEASE",r,s,p+1,l,(unsigned int)a);}
     else ++omitted;
     #if NRF54LM20A_KEYMAP_STORAGE
+    if(down&&a==KM_NKRO_TOGGLE&&factory_allowed()){
+        /* Edge-only request; physical key release precedes durable switch. */
+        nkro_policy_toggle(&nkro);
+    }
     if(down&&KM_IS_MACRO(a)){
         bool started=km_macro_start(&macro,a-KM_MACRO(1),k_uptime_get(),k_cycle_get_32());
         nrf54lm20a_usb_debug_printf("[MACRO] %s M%u",started?"START":"SKIP",(unsigned int)(a-KM_MACRO(1)+1u));
@@ -414,11 +456,19 @@ void km_lab_sent(void)
 }
 int km_lab_get(unsigned int id,uint16_t len,uint8_t *buf)
 {
-    if(!buf||(id!=1&&id!=2))return -ENOTSUP;
+    bool boot=km_lab_boot_protocol();
+    if(!buf||(boot?id!=0u:(id!=1u&&id!=2u)))return -ENOTSUP;
+    bool keyboard=boot||id==1u;
+    unsigned int n=keyboard?sizeof(sent_k):sizeof(sent_m);
+    uint8_t report[KM_KBD_REPORT_SIZE]={0};
+    report[0]=keyboard?1u:2u;
     k_spinlock_key_t l=k_spin_lock(&sent_lock);
-    unsigned int n=MIN(len,id==1?sizeof(sent_k):sizeof(sent_m));
-    memcpy(buf,id==1?sent_k:sent_m,n);
-    k_spin_unlock(&sent_lock,l);return (int)n;
+    /* A Host protocol change queues a full release in the main loop. Until
+     * that transition drains, control GET_REPORT must not expose old keys. */
+    if(!atomic_get(&wire_transition))memcpy(report,keyboard?sent_k:sent_m,n);
+    k_spin_unlock(&sent_lock,l);
+    n=km_lab_format_report(report,n,boot);n=MIN((unsigned int)len,n);
+    memcpy(buf,report,n);return (int)n;
 }
 void km_lab_idle(unsigned int id)
 {
@@ -442,8 +492,29 @@ void km_lab_status(void)
 }
 
 #if NRF54LM20A_RAW_API
+#if NRF54LM20A_KEYMAP_STORAGE
+static int nkro_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
+{
+    uint8_t op=len>=3u?q[2]:255u;int rc=nkro.rc;
+    if(op==1u){
+        if(len<4u||q[3]>1u)rc=-EINVAL;
+        else if(!factory_allowed()||failed||!armed)rc=-EBUSY;
+        else{nkro_policy_request(&nkro,q[3]!=0);rc=0;}
+    }else if(op!=0u)rc=-EINVAL;
+    memset(out,0,RAW_API_SIZE);out[0]='N';out[1]='K';out[2]=1;out[3]=KM_NKRO_STATUS;
+    out[4]=nkro.enabled;out[5]=nkro.pending;out[6]=nkro.target;out[7]=nkro.saved;
+    out[8]=!km_lab_boot_protocol();out[9]=nkro.enabled&&out[8];out[10]=op<=1u?op:0;
+    uint32_t e=(uint32_t)rc;
+    for(unsigned int i=0;i<4u;++i)out[16u+i]=(uint8_t)(e>>(8u*i));
+    return 1;
+}
+#endif
 int km_lab_api(const uint8_t *q,size_t len,uint8_t out[RAW_API_SIZE])
 {
+#if NRF54LM20A_KEYMAP_STORAGE
+    if(q&&out&&len>=2u&&len<=RAW_API_SIZE&&q[0]==0xfau&&q[1]==KM_NKRO_STATUS)
+        return nkro_api(q,len,out); /* read allowed in DFU, SET independently gated */
+#endif
 #if NRF54LM20A_USB_DFU
     if(q&&out&&len>=2&&len<=RAW_API_SIZE&&q[0]==0xfa){
         if(q[1]>=KDF_INFO&&q[1]<=KDF_REBOOT)return dfu_usb_api(q,len,out);

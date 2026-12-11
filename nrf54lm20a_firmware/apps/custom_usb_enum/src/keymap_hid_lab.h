@@ -4,6 +4,11 @@
 #include "profile_keymap.h"
 #include <stddef.h>
 #define KM_KBD_REPORT_SIZE 30u
+#define KM_BOOT_REPORT_SIZE 8u
+#define KM_NKRO_STATUS 0x6cu
+bool km_lab_set_boot_protocol(bool boot);
+bool km_lab_boot_protocol(void);
+unsigned int km_lab_format_report(uint8_t *out,unsigned int n,bool boot);
 extern const uint8_t km_hid_descriptor[];
 extern const uint16_t km_hid_descriptor_size;
 int km_lab_init(void);

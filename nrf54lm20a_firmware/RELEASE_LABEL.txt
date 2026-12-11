@@ -1,1 +1,1 @@
-0.2.5.30 - RGB Profile Persistence and USB Resume Fix (bench)
+0.2.5.31 - Global NKRO Control and BIOS Boot Keyboard (bench)
