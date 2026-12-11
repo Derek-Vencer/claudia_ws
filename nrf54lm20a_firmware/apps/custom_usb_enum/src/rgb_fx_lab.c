@@ -626,6 +626,9 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
             if(!fx_config_valid(&next))rc=-EINVAL;
             else{
                 k_spinlock_key_t k=k_spin_lock(&guard);
+                /* Identical verified Apply does not dirty the durable profile. */
+                bool changed=!rgb_enabled||next.mode!=config.mode||next.scope!=config.scope||next.pct!=config.pct||
+                    next.r!=config.r||next.g!=config.g||next.b!=config.b||next.fps!=config.fps||next.fast!=config.fast||next.period!=config.period;
                 if(state==FX_IDLE){
                     if(!can_start)rc=-EBUSY;
                     else{
@@ -633,7 +636,7 @@ int rgb_fx_api(const uint8_t *q,size_t len,uint8_t out[32],bool available,bool c
                     }
                 }else if(state!=FX_RUNNING&&state!=FX_STARTING)rc=-EBUSY;
                 if(!rc){
-                    rgb_enabled=true;settings_saved=false;
+                    rgb_enabled=true;if(changed)settings_saved=false;
                 }
                 if(!rc&&!launch){
                     if(next.mode!=config.mode){

@@ -1,5 +1,6 @@
 #include "rgb_lab.h"
 #include "rgb_fx_lab.h"
+#include "rgb_resume.h"
 #include "keymap_hid_lab.h"
 #include "chroma.h"
 #include "debug_hid.h"
@@ -133,17 +134,28 @@ static void frame_complete(void)
         scope,chroma_static_count(scope),brightness,r,g,b);
     else nrf54lm20a_usb_debug_printf("[RGB] MULTI chip=%u pixels=%u pwm=%u,%u,%u",chip,multi_count,r,g,b);
 }
-void rgb_lab_service(bool link,bool idle,bool locked)
+void rgb_lab_usb_epoch(bool retain,bool locked)
+{
+    if(!ready)return;
+    struct rgb_resume_intent s={boot_pending,profile_pending,dfu_paused,dfu_resume_pending};
+    s=rgb_resume_epoch(s,retain,locked,rgb_fx_resumable());
+    boot_pending=s.boot_pending;profile_pending=s.profile_pending;
+    dfu_paused=s.dfu_paused;dfu_resume_pending=s.dfu_resume_pending;
+    rgb_lab_off();
+}
+void rgb_lab_service(bool link,bool idle,bool locked,bool retain)
 {
     bool link_lost=link_up&&!link;
     link_up=link;
     if(!ready)return;
-    if(link_lost&&profile_pending){boot_pending=false;profile_pending=false;}
-    /* An explicit temporary DFU pause is not a user OFF and never saves.
-     * Link loss/suspend remains fail-dark and cancels the pending resume. */
-    if(!link&&dfu_paused){dfu_paused=false;dfu_resume_pending=false;boot_pending=false;profile_pending=false;}
-    if(!rgb_fx_quiet()){if(!link||locked||dfu_paused)rgb_fx_stop();return;}
-    if(!link||locked||dfu_paused){
+    /* is_suspended() may change before the USB message increments epoch.
+     * Capture before stopping here as well; repeated transitions are safe.
+     * Actual VBUS removal / fault stays fail-dark. DFU pause stays owned
+     * until explicit resume or VBUS removal, never automatically on wake. */
+    if(link_lost)rgb_lab_usb_epoch(retain,locked);
+    if(!retain){boot_pending=false;profile_pending=false;dfu_paused=false;dfu_resume_pending=false;}
+    if(!rgb_fx_quiet()){if(!link||locked||dfu_paused||!retain)rgb_fx_stop();return;}
+    if(!link||locked||dfu_paused||!retain){
         if(!rgb_lab_quiet())rgb_lab_off();
         return;
     }

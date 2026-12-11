@@ -136,6 +136,11 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(zephyr_hid_device) == 1);
 UDC_STATIC_BUF_DEFINE(release_report, LAB_REPORT_SIZE);
 
 static atomic_t vbus_events, reset_events, configuration, enabled, ready;
+#if NRF54LM20A_RGB_LAB
+/* Distinguish actual VBUS removal (even if reattached between passes) from
+ * suspend/resume and configuration epochs within a powered USB session. */
+static atomic_t rgb_vbus_removed;
+#endif
 static atomic_t epoch, busy, fault, leds, idle_ms, submitted, completed, rejected;
 #if NRF54LM20A_KEYMAP_HID
 static atomic_t media_idle_ms;
@@ -244,6 +249,9 @@ static void usb_msg(struct usbd_context *const ctx, const struct usbd_msg *const
         }
         break;
     case USBD_MSG_VBUS_REMOVED:
+#if NRF54LM20A_RGB_LAB
+        atomic_inc(&rgb_vbus_removed);
+#endif
 #if NRF54LM20A_RAW_API
         raw_api_hid_invalidate();
 #endif
@@ -425,6 +433,9 @@ int main(void)
     if (rc) { printk("[USB] init failed=%d\n", rc); return rc; }
     nrf54lm20a_usb_debug_printf("[INIT] USB stack initialized");
     atomic_val_t seen = -1;
+#if NRF54LM20A_RGB_LAB
+    atomic_val_t rgb_seen_removal=0;
+#endif
 #if NRF54LM20A_KEYMAP_HID
     int64_t last_k=0,last_m=0;
 #else
@@ -436,6 +447,15 @@ int main(void)
         atomic_val_t current = atomic_get(&epoch);
         int64_t now = k_uptime_get();
         if (current != seen) {
+#if NRF54LM20A_RGB_LAB
+            /* Capture running intent BEFORE km_lab_reset() stops RGB. Both
+             * suspend and resume invalidate HID; only VBUS loss/fault clears
+             * the pending continuous-effect restart. No storage read/write. */
+            atomic_val_t removal=atomic_get(&rgb_vbus_removed);
+            if(seen!=-1||removal!=rgb_seen_removal)
+                rgb_lab_usb_epoch(removal==rgb_seen_removal&&!atomic_get(&fault),dfu_usb_locked());
+            rgb_seen_removal=removal;
+#endif
 #if NRF54LM20A_ENCODER_GPIO
             nrf54lm20a_encoder_gpio_service(false, now);
 #endif
@@ -511,7 +531,8 @@ int main(void)
 #if NRF54LM20A_USB_DFU
         dfu_usb_service(dfu_lab_link_ok((uint32_t)current),raw_api_hid_tx_idle()&&!atomic_get(&busy),(uint32_t)current);
 #if NRF54LM20A_RGB_LAB
-        rgb_lab_service(dfu_lab_link_ok((uint32_t)current),km_lab_dfu_idle()&&!atomic_get(&busy),dfu_usb_locked());
+        rgb_lab_service(dfu_lab_link_ok((uint32_t)current),km_lab_dfu_idle()&&!atomic_get(&busy),dfu_usb_locked(),
+            atomic_get(&rgb_vbus_removed)==rgb_seen_removal&&!atomic_get(&fault));
 #endif
 #endif
 #if NRF54LM20A_RAW_API

@@ -101,3 +101,5 @@ Official board porting reference: https://docs.zephyrproject.org/latest/hardware
 - [Independent Keypress Light, DFU temporary pause and Fn+Esc factory reset v0.2.5.28](docs/RGB_INDEPENDENT_V02528.md) (bench; Test App v0.1.23).
 
 - [Per-profile RGB settings v0.2.5.29](docs/RGB_PROFILE_V02529.md) (bench; Test App v0.1.24).
+
+- [Profile Apply persistence and USB resume v0.2.5.30](docs/RGB_RESUME_V02530.md) (bench; Test App v0.1.26).
